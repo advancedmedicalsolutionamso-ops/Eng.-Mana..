@@ -1,0 +1,224 @@
+const TZ = 'Asia/Baghdad';
+const COLS = {
+  Users: ['id','name','pin','role','deleted'],
+  Installs: ['id','engId','engName','date','gov','area','customer','details','paid','amount','notes','deleted','receiver','receivedAt'],
+  Maint: ['id','engId','engName','date','gov','area','customer','details','warranty','parts','paid','amount','notes','deleted','receiver','receivedAt','place'],
+  Money: ['id','engId','engName','date','type','item','amount','notes','deleted','giver'],
+  Tasks: ['id','engId','engName','date','gov','area','address','customer','phone','details','notes','deleted','status','seenAt','createdAt','doneAt']
+};
+
+const GIVERS = ['مصطفى', 'سفيان'];
+
+/* المدير فقط: تأشير استلام المبلغ من المهندس، والاسم الفارغ يلغي التأشير */
+function receive(token, n, id, name) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    const o = (n === 'Installs' || n === 'Maint') && read_(n).find(r => r.id === id);
+    if (u.role !== 'admin' || !o || (name && GIVERS.indexOf(name) < 0)) throw new Error('غير مسموح');
+    o.receiver = name;
+    o.receivedAt = name ? Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') : '';
+    write_(n, o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+/* أسماء المهندسين لاقتراحها في شاشة الدخول (بدون أرقام سرية) */
+function names() { return read_('Users').filter(u => u.role !== 'admin').map(u => String(u.name)); }
+function refresh(token) { return data_(auth_(token)); }
+function logout(token) { CacheService.getScriptCache().remove(token); return true; }
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index').setTitle('التنصيبات والصيانة')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* ملف البيانات: المربوط بالمشروع، وإذا ماكو ينشئ ملفاً جديداً مرة واحدة */
+function ss_() {
+  const active = SpreadsheetApp.getActive();
+  if (active) return active;
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty('SHEET');
+  if (!id) {
+    id = SpreadsheetApp.create('بيانات AMSO').getId();
+    props.setProperty('SHEET', id);
+  }
+  return SpreadsheetApp.openById(id);
+}
+
+/* شغّل هذه الدالة مرة واحدة فقط */
+function setup() {
+  const ss = ss_();
+  Object.keys(COLS).forEach(n => {
+    const sh = ss.getSheetByName(n) || ss.insertSheet(n);
+    sh.getRange(1, 1, 1, COLS[n].length).setValues([COLS[n]]);
+  });
+  if (!read_('Users').length) {
+    const pin = String(Math.floor(100000 + Math.random() * 900000));
+    write_('Users', {id: Utilities.getUuid(), name: 'المدير', pin: pin, role: 'admin'});
+    Logger.log('اسم الدخول: المدير  |  الرقم السري: ' + pin);
+  }
+}
+
+/* ينشئ ورقة الجدول إذا ما موجودة (مثل ورقة المهام الجديدة) */
+function sheet_(n) {
+  const ss = ss_();
+  let sh = ss.getSheetByName(n);
+  if (!sh) {
+    sh = ss.insertSheet(n);
+    sh.getRange(1, 1, 1, COLS[n].length).setValues([COLS[n]]);
+  }
+  return sh;
+}
+
+function stamp_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
+
+/* فحص المهام الجديدة كل دقيقة من صفحة المستخدم */
+function tasks(token) {
+  const u = auth_(token);
+  return read_('Tasks').filter(r => u.role === 'admin' || r.engId === u.id);
+}
+
+/* المهندس: seen = استلمت المهمة، done = تم الإنجاز */
+function taskAct(token, id, act) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    const o = read_('Tasks').find(r => r.id === id);
+    if (!o || (u.role !== 'admin' && o.engId !== u.id) || ['seen','done'].indexOf(act) < 0) throw new Error('المهمة غير موجودة أو انتقلت لغيرك');
+    o.seenAt = o.seenAt || stamp_();
+    if (act === 'done') { o.status = 'منجزة'; o.doneAt = stamp_(); }
+    else if (o.status !== 'منجزة') o.status = 'مستلمة';
+    write_('Tasks', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+function read_(n) {
+  const v = sheet_(n).getDataRange().getValues();
+  return v.slice(1).map((r, i) => {
+    const o = {_row: i + 2};
+    COLS[n].forEach((c, j) => o[c] = r[j] === undefined ? '' : r[j]);
+    return o;
+  }).filter(o => !o.deleted);
+}
+
+function write_(n, o) {
+  const sh = sheet_(n);
+  const row = COLS[n].map(c => {
+    const x = o[c] === undefined ? '' : o[c];
+    return typeof x === 'string' && x !== '' ? "'" + x : x; // يمنع تنفيذ المعادلات
+  });
+  sh.getRange(o._row || sh.getLastRow() + 1, 1, 1, row.length).setValues([row]);
+}
+
+function login(name, pin, asAdmin) {
+  const cache = CacheService.getScriptCache(), key = 'fail:' + (asAdmin ? '@admin' : String(name).trim());
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= 5) throw new Error('محاولات كثيرة، انتظر 10 دقائق');
+  const u = read_('Users').find(x => String(x.pin) === String(pin) &&
+    (asAdmin ? x.role === 'admin' : x.role !== 'admin' && x.name === String(name).trim()));
+  if (!u) {
+    cache.put(key, String(fails + 1), 600);
+    throw new Error('الاسم أو الرقم السري غير صحيح');
+  }
+  const token = Utilities.getUuid();
+  cache.put(token, u.id, 21600);
+  return {token: token, data: data_(u)};
+}
+
+function auth_(token) {
+  const id = CacheService.getScriptCache().get(token);
+  const u = read_('Users').find(x => x.id === id);
+  if (!u) throw new Error('انتهت الجلسة، حدّث الصفحة وسجل الدخول');
+  return u;
+}
+
+function data_(u) {
+  const admin = u.role === 'admin';
+  const mine = n => read_(n).filter(r => admin || r.engId === u.id);
+  return {
+    me: {id: u.id, name: u.name, admin: admin},
+    Installs: mine('Installs'), Maint: mine('Maint'), Money: mine('Money'), Tasks: mine('Tasks'),
+    Users: admin ? read_('Users') : []
+  };
+}
+
+function save(token, n, rec) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token), admin = u.role === 'admin';
+    if (!COLS[n] || ((n === 'Users' || n === 'Tasks') && !admin)) throw new Error('غير مسموح');
+    const old = rec.id ? read_(n).find(r => r.id === rec.id) : null;
+    if (rec.id && !old) throw new Error('السجل غير موجود');
+    if (old && !admin && (old.engId !== u.id || old.type === 'سلفة')) throw new Error('غير مسموح');
+    if (old && !admin && old.receiver) throw new Error('المبلغ مستلم من الإدارة، لا يمكن التعديل');
+    const o = Object.assign({}, old || {id: Utilities.getUuid()});
+    COLS[n].forEach(c => {
+      if (['id','engId','engName','deleted','receiver','receivedAt','status','seenAt','createdAt','doneAt'].indexOf(c) < 0 && rec[c] !== undefined) o[c] = rec[c];
+    });
+    if (n === 'Users') {
+      o.name = String(o.name).trim();
+      o.role = old ? old.role : 'eng';
+      if (!o.name || String(o.pin).length < 4) throw new Error('اكتب الاسم ورقماً سرياً من 4 أرقام على الأقل');
+      if (read_('Users').some(x => x.name === o.name && x.id !== o.id)) throw new Error('الاسم مستخدم');
+    } else {
+      const owner = admin && rec.engId ? read_('Users').find(x => x.id === rec.engId) : null;
+      if (owner) { o.engId = owner.id; o.engName = owner.name; }
+      else if (!old) { o.engId = u.id; o.engName = u.name; }
+      o.date = o.date || Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm");
+      if (n === 'Tasks') {
+        const eng = read_('Users').find(x => x.id === o.engId && x.role !== 'admin');
+        if (!eng) throw new Error('اختر المهندس');
+        o.phone = String(o.phone || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+        // أي تعديل يرجّع المهمة «جديدة» حتى ينتبه لها المهندس
+        if (!old || o.status !== 'منجزة' || old.engId !== o.engId) { o.status = 'جديدة'; o.seenAt = ''; o.doneAt = ''; }
+        o.createdAt = o.createdAt || stamp_();
+      }
+      if (n === 'Money' && !admin) o.type = 'صرف';
+      if (o.paid === 'لا') o.amount = 0;
+      o.amount = Number(o.amount) || 0;
+      if (n === 'Money') {
+        if (o.type !== 'سلفة') o.giver = '';
+        else if (GIVERS.indexOf(o.giver) < 0) throw new Error('اختر من سلّم المبلغ');
+      }
+      if (o.amount < 0) throw new Error('المبلغ غير صحيح');
+      const need = {Installs: ['customer','area','details'], Maint: ['customer','area','details','place'], Money: ['item'], Tasks: ['customer','phone','area','details']}[n] || [];
+      if (need.some(k => !String(o[k] || '').trim())) throw new Error('أكمل كل التفاصيل المطلوبة قبل الحفظ');
+      if ((o.paid === 'نعم' || n === 'Money') && !o.amount) throw new Error('اكتب المبلغ');
+    }
+    write_(n, o);
+    return data_(auth_(token));
+  } finally { lock.releaseLock(); }
+}
+
+function remove(token, n, id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token), admin = u.role === 'admin';
+    const o = COLS[n] && read_(n).find(r => r.id === id);
+    if (!o || (!admin && (n === 'Users' || n === 'Tasks' || o.engId !== u.id || o.type === 'سلفة')) || o.role === 'admin' || (!admin && o.receiver))
+      throw new Error('غير مسموح');
+    o.deleted = 'نعم'; // يبقى محفوظاً في الشيت كأرشيف
+    write_(n, o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+/* يستقبل طلبات الصفحة المستضافة على GitHub Pages */
+function doPost(e) {
+  const API = {names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  let out;
+  try {
+    const q = JSON.parse(e.postData.contents);
+    if (!Object.prototype.hasOwnProperty.call(API, q.fn)) throw new Error('غير مسموح');
+    out = {result: API[q.fn].apply(null, q.args || [])};
+  } catch (err) {
+    out = {error: String(err.message || err)};
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
