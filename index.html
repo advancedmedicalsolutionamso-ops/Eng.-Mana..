@@ -223,7 +223,7 @@ function taskCard(r){
   const info=[`موعد التنصيب: ${when(r)}`,`المحافظة: ${r.gov||'-'}`,`المنطقة: ${r.area}`,r.address&&`العنوان: ${r.address}`,`الطبيب / الزبون: ${r.customer}`,`الهاتف: ${r.phone}`,`التفاصيل: ${r.details}`,r.notes&&`الملاحظات: ${r.notes}`].filter(Boolean).join('\n');
   const done=r.status==='منجزة',sum=Number(r.amount)||0;
   const pay=done&&sum?`<div class="st ${r.receiver?'':'due'}">${esc(r.receiver?`✔ تم السداد، المستلم: ${r.receiver} (${t12(r.receivedAt)})`:'⚠ لم يتم السداد')}</div>`:'';
-  const extra=done&&r.photo?`\nالمبلغ المستلم: ${n(sum)} د.ع${r.doneNotes?'\nملاحظات الإنجاز: '+r.doneNotes:''}`:'';
+  const extra=done?`\nالمبلغ المستلم: ${n(sum)} د.ع${r.doneNotes?'\nملاحظات الإنجاز: '+r.doneNotes:''}`:'';
   const shot=r.photo?`<button class="alt" data-img="${r.id}">🖼️ صورة الوصل</button>`:'';
   const rb=(k,t)=>`<button data-r="${r.id}" data-n="${k}">${t}</button>`;
   const recv=D.me.admin&&done&&sum?(r.receiver?rb('','إلغاء الاستلام'):rb('مصطفى','استلمه مصطفى')+rb('سفيان','استلمه سفيان')):'';
@@ -526,16 +526,12 @@ async function shrink(file){
   return c.toDataURL('image/jpeg',0.65);
 }
 function doneForm(r){
-  let photo='';
-  app.innerHTML=navBar()+`<h2>تم إتمام المهمة: ${esc(r.customer)}</h2><label>المبلغ المستلم (دينار)<input id="am" type="number" min="0" inputmode="numeric"></label><label>الملاحظات إن وجدت<textarea id="nt"></textarea></label><label>📷 صورة الوصل<input id="ph" type="file" accept="image/*" capture="environment"></label><img id="pv" alt="معاينة الوصل" style="max-width:100%" hidden><div class="bar"><button id="ok">حفظ</button><button class="alt" id="no">رجوع</button></div>`;
-  $('#ph').onchange=async e=>{photo='';$('#pv').hidden=true;const f=e.target.files[0];if(!f)return;
-    try{photo=await shrink(f);$('#pv').src=photo;$('#pv').hidden=false}catch(x){toast('❌ تعذر قراءة الصورة، التقطها مرة ثانية','bad')}};
+  app.innerHTML=navBar()+`<h2>تم إتمام المهمة: ${esc(r.customer)}</h2><label>المبلغ المستلم (دينار)<input id="am" type="number" min="0" inputmode="numeric"></label><label>الملاحظات إن وجدت<textarea id="nt"></textarea></label><div class="bar"><button id="ok">حفظ</button><button class="alt" id="no">رجوع</button></div>`;
   $('#no').onclick=render;bindNav(render,()=>toast('أكمل الحفظ أو اضغط رجوع','bad'));
   $('#ok').onclick=async()=>{
     const am=$('#am').value;
     if(am===''||!(Number(am)>=0))return toast('⚠️ اكتب المبلغ المستلم (صفر إذا لم تستلم شيئاً)','bad');
-    if(!photo&&!r.photo)return toast('⚠️ التقط صورة الوصل','bad');
-    D=await call('complete',token,r.id,am,$('#nt').value,photo);render();
+    D=await call('complete',token,r.id,am,$('#nt').value);render();
   };
 }
 function report(){
