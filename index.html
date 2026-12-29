@@ -11,7 +11,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#eef3f3;--card:#fff;--ink:#14282c;--main:#0b5c66;--on:#fff;--hot:#e8a13a;--line:#cbdadb}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c1f;--card:#182a2e;--ink:#e6f0f0;--main:#5cc3cc;--on:#08242a;--line:#31484d}}
 *{box-sizing:border-box;font-family:Tajawal,sans-serif}
 body{margin:0;background:var(--bg);color:var(--ink);font-size:16px}
 main{max-width:760px;margin:auto;padding:12px}
@@ -41,7 +40,6 @@ label{display:block;margin:8px 0;font-weight:700}
 input,select,textarea{border:2px solid #f28c28;background:#fff4e8;color:#3d2000}
 input:focus,select:focus,textarea:focus{outline:3px solid #ffb864;border-color:#d96c00}
 input:disabled,select:disabled{opacity:.55}.miss{border-color:#c62828!important;background:#ffe3e0!important}
-@media(prefers-color-scheme:dark){input,select,textarea{background:#3a2610;color:#ffe9d1}}
 .nav{position:sticky;top:0;z-index:3;display:flex;gap:6px;padding:8px 0;background:var(--bg)}.nav button{flex:1}.nav button:disabled{opacity:.4;cursor:default}
 .sg{z-index:4;left:21.5%;width:58%;top:58.6%;max-height:22%;overflow:auto;background:#fff4e8;border:2px solid #f28c28!important}
 .sg div{padding:2.5cqw;color:#3d2000;font-size:4cqw;cursor:pointer;border-bottom:1px solid #ffd3a3}
@@ -77,6 +75,28 @@ main:has(.tabs){padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 /* واجهة الدخول على كبر شاشة الهاتف */
 @media (max-aspect-ratio:2/3){.pg{width:100vw;height:max(100%,150vw);aspect-ratio:auto;margin:0;background-size:100% 100%!important}}
 main{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+
+/* ===== تصميم الصفحات الداخلية ===== */
+:root{--bg:#eef4f9;--main:#0a5565;--ink:#0d2f4f;--gold:#e8a62c;--line:#dbe6ee}
+body{background:linear-gradient(180deg,#eef4f9 70%,#cfe3ea) fixed;min-height:100svh}
+h2.hi{margin:0 -12px 10px;padding:20px 12px 22px;text-align:center;font-size:21px;color:#fff;background:linear-gradient(135deg,#0a3b55,#0a6573);border-bottom:4px solid var(--gold);border-radius:0 0 50% 50%/0 0 22px 22px}
+.nav{background:transparent;gap:10px}
+.nav button{min-height:68px;border-radius:18px;font-size:15px;background:linear-gradient(160deg,#0d6272,#083f50);color:#fff;box-shadow:0 4px 10px #0a3b5533}
+.nav #out{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.bar>button,.bar>.btn{flex:1;border-radius:18px;min-height:52px;box-shadow:0 3px 8px #0a3b5522}
+.bar>button.alt{background:#fff;border:0;border-inline-end:6px solid var(--gold);color:var(--ink)}
+.bar>.f{flex:1 1 44%;display:flex;align-items:center;gap:6px;margin:0;background:#fff;border:2px solid var(--gold);border-radius:16px;padding:3px}
+.f b{background:var(--gold);color:#fff;border-radius:12px;padding:6px 10px;font-size:14px}
+.f input{flex:1;min-width:0;border:0;background:transparent;padding:6px 2px}
+.bar>.f:first-child{flex-basis:100%}
+.bar>#q,.bar>#gs,.bar>#eng{border:2px solid var(--gold);border-radius:16px;background:#fff}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 4px 14px #0a3b5518;line-height:1.9}
+#list>.card.sum{position:relative;padding-inline-end:88px;font-size:17px}
+#list>.card.sum::after{content:'📈';position:absolute;left:16px;top:50%;transform:translateY(-50%);font-size:48px}
+#list>p{background:#fff;border-radius:16px;padding:14px;text-align:center;box-shadow:0 3px 10px #0a3b5515}
+.tabs{border-radius:24px 24px 0 0;border:0;box-shadow:0 -4px 16px #0a3b5530;background:#fff}
+.tabs button{color:var(--ink)}
+.tabs button.on{background:linear-gradient(160deg,#0d6272,#083f50);color:#fff;border-bottom:4px solid var(--gold);border-radius:18px}
 </style>
 </head>
 <body><main id="app"></main>
@@ -274,11 +294,11 @@ function bindNav(back,refresh){
 const go=t=>{if(t!==tab)HIST.push(tab);tab=t;F.q=''};
 function render(){
   const tabs=Object.keys(TITLES).filter(t=>D.me.admin||t!=='Users');
-  app.innerHTML=`${navBar()}<h2>أهلاً ${esc(D.me.name)}</h2>${D.me.admin?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
+  app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
   <div id="alerts"></div>
   ${pending()?`<div class="card sum due">${esc(pending())}</div>`:''}
   <div class="bar">${tab!=='Tasks'?'<button id="add">إضافة</button>':'<button id="add">إضافة مهمة</button>'}${D.me.admin?'<button class="alt" id="mypin">تغيير رقمي السري</button>':''}${tab==='Users'||tab==='Tasks'?'':'<button class="alt" id="pdf">تقرير PDF / طباعة</button>'}</div>
-  ${tab==='Users'?'':tab==='Tasks'?`<div class="bar">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:`<div class="bar">الشهر <input type="month" id="month" value="${F.from.slice(0,7)}">من <input type="date" id="from" value="${F.from}">إلى <input type="date" id="to" value="${F.to}">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`}<div id="list"></div><nav class="tabs">${tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${TITLES[t]}</button>`).join('')}</nav>`;
+  ${tab==='Users'?'':tab==='Tasks'?`<div class="bar">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:`<div class="bar"><label class="f"><b>الشهر</b><input type="month" id="month" value="${F.from.slice(0,7)}"></label><label class="f"><b>من</b><input type="date" id="from" value="${F.from}"></label><label class="f"><b>إلى</b><input type="date" id="to" value="${F.to}"></label>${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`}<div id="list"></div><nav class="tabs">${tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${TITLES[t]}</button>`).join('')}</nav>`;
   document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{go(b.dataset.t);render()});
   if($('#gs'))$('#gs').oninput=search;
   if(tab==='Attend')return attendView();
