@@ -5,7 +5,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0a3f91">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>التنصيبات والصيانة</title>
 <meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
@@ -34,9 +34,8 @@ label{display:block;margin:8px 0;font-weight:700}
 .btn{display:inline-block;padding:10px;border-radius:8px;border:1px solid var(--main);color:var(--main);font-weight:700;text-decoration:none}
 .new{border-color:#b3261e;border-inline-start-width:8px}
 .st{font-weight:700;color:#146c43}.due{color:#b3261e}
-#toast{position:fixed;z-index:99;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:min(85vw,380px);box-sizing:border-box;padding:22px 26px;border-radius:16px;text-align:center;font-weight:700;font-size:18px;line-height:1.7;background:#0a3f91;color:#fff;box-shadow:0 0 0 100vmax rgba(0,0,0,.35),0 12px 40px rgba(0,0,0,.4)}
-#toast.good{pointer-events:none}
-#toast.wait::before{content:'';display:block;width:42px;height:42px;margin:0 auto 12px;border:5px solid #fff5;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
+#toast{position:fixed;z-index:99;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;padding:9px 16px;border-radius:12px;text-align:center;font-weight:700;font-size:15px;background:#0a3f91;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none}
+#toast.wait::before{content:'';display:inline-block;width:14px;height:14px;margin-inline-end:8px;vertical-align:-2px;border:2px solid #fff5;border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
 #toast.good{background:#146c43}#toast.bad{background:#b3261e}#toast[hidden]{display:none}
 [hidden]{display:none!important}
 input,select,textarea{border:2px solid #f28c28;background:#fff4e8;color:#3d2000}
@@ -74,6 +73,10 @@ button,.btn{min-height:44px;display:inline-flex;align-items:center;justify-conte
 .tabs button[data-badge]:not([data-badge=""])::after{content:attr(data-badge);position:absolute;top:0;left:50%;margin-left:6px;min-width:18px;padding:0 4px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;line-height:18px}
 main:has(.tabs){padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
 [data-s]{flex:1 1 40%!important;min-height:84px;font-size:19px}
+
+/* واجهة الدخول على كبر شاشة الهاتف */
+@media (max-aspect-ratio:2/3){.pg{width:100vw;height:max(100%,150vw);aspect-ratio:auto;margin:0;background-size:100% 100%!important}}
+main{padding-top:calc(12px + env(safe-area-inset-top,0px))}
 </style>
 </head>
 <body><main id="app"></main>
@@ -108,7 +111,7 @@ function toast(msg,kind){
   let t=$('#toast');
   if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.appendChild(t)}
   t.textContent=msg;t.onclick=()=>{if(t.className!=='wait')t.hidden=true};t.className=kind||'';t.hidden=false;
-  clearTimeout(t.timer);if(kind!=='wait')t.timer=setTimeout(()=>t.hidden=true,4000);
+  clearTimeout(t.timer);if(kind!=='wait')t.timer=setTimeout(()=>t.hidden=true,kind==='bad'?2500:1000);
 }
 function call(fn,...a){
   const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري رفع الوصل…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
