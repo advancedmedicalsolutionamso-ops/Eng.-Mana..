@@ -82,7 +82,7 @@ function stamp_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:m
 /* فحص المهام الجديدة كل دقيقة من صفحة المستخدم */
 function tasks(token) {
   const u = auth_(token);
-  return read_('Tasks').filter(r => u.role === 'admin' || r.engId === u.id && thisMonth_('Tasks', r));
+  return read_('Tasks').filter(r => u.role === 'admin' || r.engId === u.id);
 }
 
 /* المهندس: seen = استلمت المهمة، done = تم الإنجاز */
@@ -140,23 +140,14 @@ function auth_(token) {
   return u;
 }
 
-/* المهندس يرى الشهر الحالي فقط، والمهمة غير المنجزة تبقى ظاهرة */
-function thisMonth_(n, r) {
-  if (n === 'Tasks' && r.status !== 'منجزة') return true;
-  return String(n === 'Tasks' ? r.doneAt || r.date : r.date).slice(0, 7) === stamp_().slice(0, 7);
-}
-
 function data_(u) {
   const admin = u.role === 'admin';
   const mine = n => read_(n).filter(r => admin || r.engId === u.id);
   /* بعد استلام المدير للمبلغ لا تُرسل تفاصيل السجل للمهندس، فقط للعدّ */
-  const view = n => mine(n).filter(r => admin || thisMonth_(n, r)).map(r => admin || !r.receiver ? r : {id: r.id, engId: r.engId, date: r.date, warranty: r.warranty, place: r.place, gov: r.gov, hidden: true});
+  const view = n => mine(n).map(r => admin || !r.receiver ? r : {id: r.id, engId: r.engId, date: r.date, warranty: r.warranty, place: r.place, hidden: true});
   return {
     me: {id: u.id, name: u.name, admin: admin},
-    /* رصيد المهندس المرحّل من الأشهر السابقة، بدون تفاصيلها */
-    carry: admin ? 0 : mine('Money').filter(r => String(r.date).slice(0, 7) < stamp_().slice(0, 7))
-      .reduce((s, r) => s + (r.type === 'سلفة' ? 1 : r.type === 'صرف' ? -1 : 0) * Number(r.amount || 0), 0),
-    Installs: view('Installs'), Maint: view('Maint'), Money: mine('Money').filter(r => admin || thisMonth_('Money', r)), Tasks: mine('Tasks').filter(r => admin || thisMonth_('Tasks', r)), Attend: attendance_(u).filter(r => admin || String(r.date).slice(0, 7) === stamp_().slice(0, 7)), Office: admin ? office_() : null, Holidays: read_('Holidays'),
+    Installs: view('Installs'), Maint: view('Maint'), Money: mine('Money'), Tasks: mine('Tasks'), Attend: attendance_(u).filter(r => admin || String(r.date).slice(0, 7) === stamp_().slice(0, 7)), Office: admin ? office_() : null, Holidays: read_('Holidays'),
     Users: admin ? read_('Users') : []
   };
 }
@@ -185,8 +176,6 @@ function save(token, n, rec) {
       const owner = admin && rec.engId ? read_('Users').find(x => x.id === rec.engId) : null;
       if (owner) { o.engId = owner.id; o.engName = owner.name; }
       else if (!old) { o.engId = u.id; o.engName = u.name; }
-      /* تاريخ سجل المهندس من الخادم ولا يقبل التغيير */
-      if (!admin && n !== 'Tasks') o.date = old ? old.date : '';
       o.date = o.date || Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm");
       if (n === 'Tasks') {
         const eng = read_('Users').find(x => x.id === o.engId && x.role !== 'admin');
@@ -194,10 +183,17 @@ function save(token, n, rec) {
         o.phone = String(o.phone || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
         // أي تعديل يرجّع المهمة «جديدة» حتى ينتبه لها المهندس
         if (!old || o.status !== 'منجزة' || old.engId !== o.engId) {
-          o.status = 'جديدة'; o.seenAt = ''; o.doneAt = ''; o.amount = 0; o.doneNotes = ''; o.photo = ''; o.receiver = ''; o.receivedAt = '';
+          o.status = 'جديدة'; o.seenAt = ''; o.doneAt = ''; o.amount = 0; o.doneNotes = ''; o.receiver = ''; o.receivedAt = '';
           if (!admin) { o.status = 'مستلمة'; o.seenAt = stamp_(); } // مهمة أنشأها المهندس لنفسه
         }
         o.createdAt = o.createdAt || stamp_();
+        // صورة الوصل المرفقة عند إضافة المهمة
+        if (old && old.status === 'منجزة' && o.status !== 'منجزة') o.photo = '';
+        const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(rec.photo || ''));
+        if (m && m[1].length <= 3000000) {
+          const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', o.engName + ' - ' + o.customer + ' - ' + stamp_() + '.jpg');
+          o.photo = folder_().createFile(blob).getId();
+        }
       }
       if (n === 'Money' && !admin) o.type = 'صرف';
       if (o.paid === 'لا') o.amount = 0;
@@ -254,8 +250,8 @@ function folder_() {
   return f;
 }
 
-/* إتمام المهمة: المبلغ المستلم + الملاحظات + صورة الوصل */
-function complete(token, id, amount, notes, photo) {
+/* إتمام المهمة: المبلغ المستلم + الملاحظات */
+function complete(token, id, amount, notes) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -264,10 +260,6 @@ function complete(token, id, amount, notes, photo) {
     if (!o || (u.role !== 'admin' && o.engId !== u.id) || o.status === 'منجزة') throw new Error('غير مسموح');
     const sum = Number(amount);
     if (amount === '' || !(sum >= 0)) throw new Error('اكتب المبلغ المستلم');
-    const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(photo));
-    if (!m || m[1].length > 3000000) throw new Error('التقط صورة الوصل');
-    const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', o.engName + ' - ' + o.customer + ' - ' + stamp_() + '.jpg');
-    o.photo = folder_().createFile(blob).getId();
     o.status = 'منجزة';
     o.doneAt = stamp_();
     o.seenAt = o.seenAt || o.doneAt;
