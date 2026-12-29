@@ -101,8 +101,6 @@ h2.hi{margin:0 -12px 10px;padding:20px 12px 22px;text-align:center;font-size:21p
 .side{position:sticky;top:92px;margin-top:8px;display:grid;gap:6px}
 .side div{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--hot);border-radius:12px;padding:8px 4px;text-align:center;font-size:12px;font-weight:700}
 .side b{display:block;font-size:26px;color:var(--main)}
-#folder{position:fixed;left:10px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--card);color:var(--ink);border:2px solid var(--hot);border-radius:14px;padding:8px 12px;font-size:14px;box-shadow:0 4px 12px #0004}
-main:has(#folder){padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body><main id="app"></main>
@@ -185,11 +183,13 @@ function money(){
   return ids.map(id=>{
     const all=D.Money.filter(r=>r.engId===id);
     const per=all.filter(r=>{const d=String(r.date).slice(0,10);return (!F.from||d>=F.from)&&(!F.to||d<=F.to)}).sort((a,b)=>String(a.date).localeCompare(b.date));
+    const net=a=>total(a.filter(r=>r.type==='سلفة'))-total(a.filter(r=>r.type==='صرف'));
+    const carry=D.me.admin?net(all.filter(r=>F.from&&String(r.date).slice(0,10)<F.from)):Number(D.carry||0);
     const inn=total(per.filter(r=>r.type==='سلفة')),out=total(per.filter(r=>r.type==='صرف'));
-    return {name:all[0]?all[0].engName:(D.Users.find(u=>u.id===id)||D.me).name,per,inn,out,left:inn-out};
+    return {name:all[0]?all[0].engName:(D.Users.find(u=>u.id===id)||D.me).name,per,inn,out,carry,left:carry+inn-out};
   });
 }
-const moneyTable=()=>`<table><tr><th>المهندس</th><th>المسلَّم الكلي</th><th>المصروف الكلي</th><th>المتبقي</th></tr>${money().map(m=>`<tr><td>${esc(m.name)}</td><td>${n(m.inn)}</td><td>${n(m.out)}</td><td>${n(m.left)}</td></tr>`).join('')}</table>`;
+const moneyTable=()=>`<table><tr><th>المهندس</th><th>الرصيد السابق</th><th>المسلَّم الكلي</th><th>المصروف الكلي</th><th>المتبقي</th></tr>${money().map(m=>`<tr><td>${esc(m.name)}</td><td>${n(m.carry)}</td><td>${n(m.inn)}</td><td>${n(m.out)}</td><td>${n(m.left)}</td></tr>`).join('')}</table>`;
 const owed=r=>(r.paid==='نعم'||r.status==='منجزة')&&Number(r.amount)>0&&!r.receiver;
 function pending(){
   const a=[...D.Installs,...D.Maint,...(D.Tasks||[])].filter(owed);
@@ -248,8 +248,7 @@ setInterval(poll,60000);
 document.addEventListener('visibilitychange',poll);
 function rows(t=tab){
   return D[t].filter(r=>{const d=String(r.date).slice(0,10);
-    if(!D.me.admin&&LOG(t))return d.slice(0,7)===now().slice(0,7)&&(!F.q||Object.values(r).join(' ').includes(F.q));
-    return (t==='Tasks'||(!F.from||d>=F.from)&&(!F.to||d<=F.to))&&(!F.eng||r.engId===F.eng)&&(!F.q||Object.values(r).join(' ').includes(F.q))}).sort((a,b)=>String(b.date).localeCompare(a.date));
+    return (t==='Tasks'&&(!F.tf||d>=F.tf)&&(!F.tt||d<=F.tt)||t!=='Tasks'&&(!F.from||d>=F.from)&&(!F.to||d<=F.to))&&(!F.eng||r.engId===F.eng)&&(!F.q||Object.values(r).join(' ').includes(F.q))}).sort((a,b)=>String(b.date).localeCompare(a.date));
 }
 const total=a=>a.reduce((s,r)=>s+Number(r.amount||0),0);
 function summary(a){
@@ -259,7 +258,7 @@ function summary(a){
   if(tab==='Installs')return `عدد التنصيبات: ${a.length}\nمجموع المبالغ: ${n(total(a))} د.ع`;
   if(tab==='Maint'){const line=(k,w)=>{const x=a.filter(r=>r[k]===w);return `${w}: ${x.length} ، المبلغ ${n(total(x))} د.ع`};
     return [line('warranty','داخل الضمان'),line('warranty','خارج الضمان'),line('warranty','أخرى'),line('place','داخل الشركة'),line('place','خارج الشركة'),`المجموع الكلي: ${n(total(a))} د.ع`].join('\n')}
-  return money().map(m=>`${m.name}\nالمسلَّم: ${n(m.inn)} | المصروف: ${n(m.out)} | المتبقي: ${n(m.left)} د.ع`).join('\n\n');
+  return money().map(m=>`${m.name}\nالرصيد السابق: ${n(m.carry)} د.ع\nالمسلَّم: ${n(m.inn)} | المصروف: ${n(m.out)} | المتبقي: ${n(m.left)} د.ع`).join('\n\n');
 }
 function text(r,t=tab){
   if(t==='Users'&&D.me.admin)return `${r.name}${r.role==='admin'?' (المدير)':''}\n🔑 الرقم السري: ${r.pin}`;
@@ -278,11 +277,17 @@ function counts2(a){
   const d=a.filter(r=>r.status==='منجزة').length;
   return [['عدد المهام',a.length],['منجزة',d],['غير منجزة',a.length-d]];
 }
+function govCard(a){
+  if(tab==='Tasks')a=a.filter(r=>r.status==='منجزة');
+  const g={};a.forEach(r=>{const k=r.gov||'بدون محافظة';g[k]=(g[k]||0)+1});
+  const x=Object.entries(g).sort((p,q)=>q[1]-p[1]);
+  return `<div class="card govs"><b>المحافظات التي تمت زيارتها: ${x.filter(e=>e[0]!=='بدون محافظة').length}</b>\n${x.map(([k,c])=>`${k}: ${c}`).join('\n')||'لا توجد زيارات بعد'}</div>`;
+}
 function list(){
   const task=tab==='Tasks',a=tab==='Users'?D.Users:rows();
   if(task)a.sort((x,y)=>(x.status==='منجزة')-(y.status==='منجزة')||String(x.date).localeCompare(y.date));
-  $('#list').innerHTML='<div class="split">'+side(counts2(a))+'<div>'+(tab==='Users'||tab==='Maint'||!D.me.admin&&tab==='Installs'||task&&!D.me.admin?'':`<div class="card sum">${tab==='Money'&&D.me.admin?moneyTable():esc(summary(a))}</div>`)+
-    (LOG(tab)&&!F.arc?'<p>السجلات محفوظة داخل «📁 الأرشيف» أسفل اليسار.</p>':a.filter(r=>!r.hidden).map(r=>{if(task)return taskCard(r);const can=D.me.admin||(r.type!=='سلفة'&&!r.receiver);
+  $('#list').innerHTML='<div class="split">'+side(counts2(a))+'<div>'+(LOG(tab)||tab==='Tasks'?govCard(a):'')+(tab==='Users'||tab==='Maint'||!D.me.admin&&tab==='Installs'||task&&!D.me.admin?'':`<div class="card sum">${tab==='Money'&&D.me.admin?moneyTable():esc(summary(a))}</div>`)+
+    (!D.me.admin&&LOG(tab)?'':a.filter(r=>!r.hidden).map(r=>{if(task)return taskCard(r);const can=D.me.admin||(r.type!=='سلفة'&&!r.receiver);
       const cash=(tab==='Installs'||tab==='Maint')&&r.paid==='نعم'&&Number(r.amount)>0;
       const rb=(k,t)=>`<button data-r="${r.id}" data-n="${k}">${t}</button>`;
       const st=!cash?'':`<div class="st ${r.receiver?'':'due'}">${r.receiver?esc(`✔ تم استلام المبلغ، المستلم: ${r.receiver} (${r.receivedAt})`):'⚠ لم يُسلَّم المبلغ'}</div>`+
@@ -310,19 +315,19 @@ function bindNav(back,refresh){
   $('#out').onclick=async()=>{await call('logout',token);token=D=null;tab='Installs';F={from:'',to:'',eng:'',q:''};HIST=[];loginView()};
 }
 const LOG=t=>t==='Installs'||t==='Maint';
-const go=t=>{if(t!==tab)HIST.push(tab);tab=t;F.q='';if(!LOG(t))F.arc=false};
+const go=t=>{if(t!==tab)HIST.push(tab);tab=t;F.q=''};
 function render(){
+  if(!D.me.admin)setMonth(now().slice(0,7));
   const tabs=Object.keys(TITLES).filter(t=>D.me.admin||t!=='Users');
   app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
   <div id="alerts"></div>
   ${pending()?`<div class="card sum due">${esc(pending())}</div>`:''}
-  <div class="bar">${tab!=='Tasks'?'<button id="add">إضافة</button>':'<button id="add">إضافة مهمة</button>'}${D.me.admin?'<button class="alt" id="mypin">تغيير رقمي السري</button>':''}${tab==='Users'||tab==='Tasks'?'':'<button class="alt" id="pdf">تقرير PDF / طباعة</button>'}</div>
-  ${tab==='Users'?'':tab==='Tasks'?`<div class="bar">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:!D.me.admin&&LOG(tab)?`<div class="bar"><input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:`<div class="bar"><label class="f"><b>الشهر</b><input type="month" id="month" value="${F.from.slice(0,7)}"></label><label class="f"><b>من</b><input type="date" id="from" value="${F.from}"></label><label class="f"><b>إلى</b><input type="date" id="to" value="${F.to}"></label>${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`}<div id="list"></div><button id="folder">${F.arc?'✖ إغلاق الأرشيف':'📁 الأرشيف'}</button><nav class="tabs">${tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${TITLES[t]}</button>`).join('')}</nav>`;
+  <div class="bar">${tab!=='Tasks'?'<button id="add">إضافة</button>':'<button id="add">إضافة مهمة</button>'}${D.me.admin?'<button class="alt" id="mypin">تغيير رقمي السري</button>':''}${tab==='Users'||tab==='Tasks'||!D.me.admin&&LOG(tab)?'':'<button class="alt" id="pdf">تقرير PDF / طباعة</button>'}</div>
+  ${tab==='Users'?'':tab==='Tasks'?`<div class="bar">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>من <input type="date" id="tf" value="${F.tf||''}">إلى <input type="date" id="tt" value="${F.tt||''}">`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:!D.me.admin?'':`<div class="bar"><label class="f"><b>الشهر</b><input type="month" id="month" value="${F.from.slice(0,7)}"></label><label class="f"><b>من</b><input type="date" id="from" value="${F.from}"></label><label class="f"><b>إلى</b><input type="date" id="to" value="${F.to}"></label>${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`}<div id="list"></div><nav class="tabs">${tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${TITLES[t]}</button>`).join('')}</nav>`;
   document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{go(b.dataset.t);render()});
   if($('#gs'))$('#gs').oninput=search;
-  $('#folder').onclick=()=>{if(F.arc)F.arc=false;else{if(!LOG(tab))go('Installs');F.arc=true}render()};
   if(tab==='Attend')return attendView();
-  ['from','to','eng','q'].forEach(k=>{const e=$('#'+k);if(e)e.oninput=()=>{F[k]=e.value;list()}});
+  ['from','to','tf','tt','eng','q'].forEach(k=>{const e=$('#'+k);if(e)e.oninput=()=>{F[k]=e.value;list()}});
   if($('#add'))$('#add').onclick=()=>form();
   drawAlerts();
   bindNav(HIST.length?()=>{tab=HIST.pop();F.q='';render()}:null,async()=>{D=await call('refresh',token);render()});
@@ -435,12 +440,13 @@ function engView(id,month){
   const u=D.Users.find(x=>x.id===id);
   const get=t=>(D[t]||[]).filter(r=>r.engId===id&&String(r.date).slice(0,7)===month).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const ins=get('Installs'),mnt=get('Maint'),tsk=get('Tasks'),mon=get('Money'),att=get('Attend');
+  const all=D.Money.filter(r=>r.engId===id&&String(r.date).slice(0,7)<=month);
   const done=tsk.filter(r=>r.status==='منجزة').length,due=[...ins,...mnt,...tsk].filter(owed);
   const inn=total(mon.filter(r=>r.type==='سلفة')),out=total(mon.filter(r=>r.type==='صرف'));
   const sum=[`🛠️ التنصيبات: ${ins.length} ، المبلغ ${n(total(ins))} د.ع`,
     `📋 المهام: ${tsk.length} (منجزة ${done}، غير منجزة ${tsk.length-done}) ، المبلغ ${n(total(tsk.filter(r=>r.status==='منجزة')))} د.ع`,
     `⚠ مبالغ لم تُسلَّم للإدارة: ${n(total(due))} د.ع`,
-    `💵 المسلَّم له: ${n(inn)} | المصروف: ${n(out)} | المتبقي: ${n(inn-out)} د.ع`].join('\n');
+    `💵 المسلَّم له: ${n(inn)} | المصروف: ${n(out)} | المتبقي: ${n(all.reduce((t,r)=>t+(r.type==='سلفة'?1:r.type==='صرف'?-1:0)*Number(r.amount||0),0))} د.ع`].join('\n');
   const days=Object.keys(ICON).map(s=>`${ICON[s]} ${s}: ${att.filter(r=>r.status===s).length}`).join('\n');
   const sec=(t,x)=>`<details><summary class="card sum">${TITLES[t]} (${x.length}) — اضغط للتفاصيل</summary>${x.map(r=>`<div class="card">${esc(line(r,t))}</div>`).join('')||'<p>لا توجد سجلات بهذا الشهر.</p>'}</details>`;
   app.innerHTML=navBar()+`<h2>${esc(u.name)}</h2><div class="bar">الشهر <input type="month" id="pm" value="${month}"></div><div class="card sum">${esc(sum)}</div><div class="card sum">${esc(days)}</div>`+
@@ -474,17 +480,26 @@ async function payView(id,month){
     w.document.close();setTimeout(()=>{w.focus();w.print()},500);
   };
 }
+function t24(){
+  const x=$('#date');if(!x)return;
+  const [d,t='00:00']=String(x.value).split('T'),[h,m='00']=t.split(':');
+  const two=len=>Array.from({length:len},(_,i)=>String(i).padStart(2,'0'));
+  $('#d_d').value=d;$('#d_h').innerHTML=opts(two(24),h);$('#d_m').innerHTML=opts(two(60),m.slice(0,2));
+  ['d_d','d_h','d_m'].forEach(i=>$('#'+i).onchange=()=>x.value=$('#d_d').value?$('#d_d').value+'T'+$('#d_h').value+':'+$('#d_m').value:'');
+}
 function form(r){
   TP='';
   const v=Object.assign({date:now(),paid:'لا',type:D.me.admin?'سلفة':'صرف',giver:'',warranty:'داخل الضمان',place:'',gov:'بغداد',engId:tab==='Tasks'?'':D.me.id},tab==='Tasks'?{date:day(1)+'T10:00'}:{},r);
   const all=[...D.Installs,...D.Maint];
   const sug={customer:uniq(all.map(x=>x.customer)),area:uniq(all.map(x=>x.area)),details:uniq(D[tab].map(x=>x.details)),parts:uniq(D.Maint.map(x=>x.parts)),item:uniq(['تكسي','بانزين','مفردات',...D.Money.map(x=>x.item)])};
   const sel={gov:[['','بدون'],...GOVS],place:[['','اختر'],'داخل الشركة','خارج الشركة'],paid:['لا','نعم'],warranty:['داخل الضمان','خارج الضمان','أخرى'],type:['صرف','سلفة'],engId:!D.me.admin?[]:tab==='Tasks'?[['','اختر المهندس'],...D.Users.filter(u=>u.role!=='admin').map(u=>[u.id,u.name])]:engs(),giver:[['','اختر'],'مصطفى','سفيان']};
-  app.innerHTML=navBar()+`<h2>${r?'تعديل':'إضافة'}: ${TITLES[tab]}</h2>`+FIELDS[tab].filter(k=>D.me.admin||(k!=='engId'&&k!=='type'&&k!=='giver')).map(k=>`<label id="w_${k}">${tab==='Tasks'&&k==='date'?'موعد التنصيب':tab==='Tasks'&&k==='customer'?'اسم الطبيب / الزبون':L[k]}${
+  app.innerHTML=navBar()+`<h2>${r?'تعديل':'إضافة'}: ${TITLES[tab]}</h2>`+FIELDS[tab].filter(k=>D.me.admin||(k!=='engId'&&k!=='type'&&k!=='giver')).map(k=>`<label id="w_${k}" ${!D.me.admin&&tab!=='Tasks'&&k==='date'?'hidden':''}>${tab==='Tasks'&&k==='date'?'موعد التنصيب':tab==='Tasks'&&k==='customer'?'اسم الطبيب / الزبون':L[k]}${
     sel[k]?`<select id="${k}">${opts(sel[k],v[k])}</select>`:
     k==='notes'?`<textarea id="${k}">${esc(v[k])}</textarea>`:
+    k==='date'?`<input id="date" type="hidden" value="${esc(v[k])}"><div class="bar"><input type="date" id="d_d"><span dir="ltr" style="display:flex;align-items:center;gap:4px"><select id="d_h" aria-label="الساعة"></select>:<select id="d_m" aria-label="الدقيقة"></select></span></div>`:
     `<input id="${k}" value="${esc(v[k])}" type="${k==='pin'?'password':k==='date'?'datetime-local':k==='amount'?'number':k==='phone'?'tel':'text'}" ${sug[k]?`list="l_${k}" autocomplete="off"`:''}>${sug[k]?`<datalist id="l_${k}">${opts(sug[k])}</datalist>`:''}`}</label>`).join('')+
     (tab==='Tasks'?'<label>📷 تصوير الوصل<input id="tph" type="file" accept="image/*" capture="environment"></label><img id="tpv" alt="معاينة الوصل" style="max-width:100%" hidden>':'')+'<div id="hist"></div><div class="bar"><button id="ok">حفظ</button><button class="alt" id="no">رجوع</button></div>';
+  t24();
   if($('#tph'))$('#tph').onchange=async e=>{TP='';$('#tpv').hidden=true;const x=e.target.files[0];if(!x)return;
     try{TP=await shrink(x);$('#tpv').src=TP;$('#tpv').hidden=false}catch(err){toast('❌ تعذر قراءة الصورة، التقطها مرة ثانية','bad')}};
   const paid=$('#paid');
@@ -506,6 +521,7 @@ function form(r){
     if(r&&!fresh)return render();
     const shot=TP;form(fresh);TP=shot;if(TP){$('#tpv').src=TP;$('#tpv').hidden=false}
     Object.keys(keep).forEach(k=>$('#'+k).value=keep[k]);
+    t24();
     ['paid','type'].forEach(k=>{const e=$('#'+k);if(e)e.onchange()});
   });
   $('#ok').onclick=async()=>{
@@ -551,9 +567,9 @@ function report(){
   const val=(r,k)=>k==='amount'?n(r[k]):k==='receiver'&&owed(r)?'لم يُسلَّم':String(r[k]??'').replace('T',' ');
   const table=x=>`<table><tr>${keys.map(k=>`<th>${k==='receiver'?'المستلم':L[k]||'المهندس'}</th>`).join('')}</tr>${x.map(r=>`<tr>${keys.map(k=>`<td>${esc(val(r,k))}</td>`).join('')}</tr>`).join('')}</table>`;
   const mt=g=>{const x=a.filter(r=>r.warranty===g);return `<tr><th>${g}</th><td>${x.length}</td><td>${n(total(x))} د.ع</td></tr>`};
-  const cash=()=>money().map(m=>{let left=0;
+  const cash=()=>money().map(m=>{let left=m.carry;
     return `<h3>${esc(m.name)}</h3><table><tr><th>التاريخ</th><th>الحركة</th><th>المفردة</th><th>المبلغ</th>${D.me.admin?'<th>المتبقي</th>':''}<th>الملاحظات</th></tr>${m.per.map(r=>{left+=(r.type==='سلفة'?1:-1)*r.amount;
-      return `<tr><td>${esc(String(r.date).replace('T',' '))}</td><td>${esc(r.type)}</td><td>${esc(r.item)}</td><td>${n(r.amount)}</td>${D.me.admin?`<td>${n(left)}</td>`:''}<td>${esc(r.notes)}</td></tr>`}).join('')}</table><p>المسلَّم الكلي: ${n(m.inn)} د.ع | المصروف الكلي: ${n(m.out)} د.ع | المتبقي: ${n(m.left)} د.ع</p>`}).join('')+(D.me.admin?'<h3>خلاصة المهندسين</h3>'+moneyTable():'');
+      return `<tr><td>${esc(String(r.date).replace('T',' '))}</td><td>${esc(r.type)}</td><td>${esc(r.item)}</td><td>${n(r.amount)}</td>${D.me.admin?`<td>${n(left)}</td>`:''}<td>${esc(r.notes)}</td></tr>`}).join('')}</table><p>الرصيد السابق: ${n(m.carry)} د.ع | المسلَّم الكلي: ${n(m.inn)} د.ع | المصروف الكلي: ${n(m.out)} د.ع | المتبقي: ${n(m.left)} د.ع</p>`}).join('')+(D.me.admin?'<h3>خلاصة المهندسين</h3>'+moneyTable():'');
   const body=tab==='Money'?cash():tab==='Maint'?['داخل الضمان','خارج الضمان','أخرى'].map(g=>{const x=a.filter(r=>r.warranty===g);return `<h3>${g}: العدد ${x.length}${D.me.admin?` ، المجموع ${n(total(x))} د.ع`:''}</h3>${table(x)}`}).join('')+(D.me.admin?`<h3>خلاصة الصيانة</h3><table><tr><th>الضمان</th><th>العدد</th><th>المبلغ</th></tr>${mt('داخل الضمان')}${mt('خارج الضمان')}${mt('أخرى')}</table>`:''):table(a);
   w.document.write(`<html dir="rtl"><head><title>تقرير ${TITLES[tab]}</title><style>body{font-family:Tahoma}table{width:100%;border-collapse:collapse;font-size:11px}td,th{border:1px solid #555;padding:4px}p{white-space:pre-line;font-weight:bold}@page{size:A4 landscape}</style></head><body><h2>تقرير ${TITLES[tab]}</h2><div>من ${F.from||'البداية'} إلى ${F.to||'اليوم'}</div>${body}${tab==='Money'||tab==='Maint'?'':`<p>${esc(summary(tab==='Installs'||tab==='Maint'?rows():a))}</p>`}</body></html>`);
   w.document.close();setTimeout(()=>{w.focus();w.print()},500);
