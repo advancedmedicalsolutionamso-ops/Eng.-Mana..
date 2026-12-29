@@ -150,10 +150,13 @@ function data_(u) {
   const admin = u.role === 'admin';
   const mine = n => read_(n).filter(r => admin || r.engId === u.id);
   /* بعد استلام المدير للمبلغ لا تُرسل تفاصيل السجل للمهندس، فقط للعدّ */
-  const view = n => mine(n).filter(r => admin || thisMonth_(n, r)).map(r => admin || !r.receiver ? r : {id: r.id, engId: r.engId, date: r.date, warranty: r.warranty, place: r.place, hidden: true});
+  const view = n => mine(n).filter(r => admin || thisMonth_(n, r)).map(r => admin || !r.receiver ? r : {id: r.id, engId: r.engId, date: r.date, warranty: r.warranty, place: r.place, gov: r.gov, hidden: true});
   return {
     me: {id: u.id, name: u.name, admin: admin},
-    Installs: view('Installs'), Maint: view('Maint'), Money: mine('Money'), Tasks: mine('Tasks').filter(r => admin || thisMonth_('Tasks', r)), Attend: attendance_(u).filter(r => admin || String(r.date).slice(0, 7) === stamp_().slice(0, 7)), Office: admin ? office_() : null, Holidays: read_('Holidays'),
+    /* رصيد المهندس المرحّل من الأشهر السابقة، بدون تفاصيلها */
+    carry: admin ? 0 : mine('Money').filter(r => String(r.date).slice(0, 7) < stamp_().slice(0, 7))
+      .reduce((s, r) => s + (r.type === 'سلفة' ? 1 : r.type === 'صرف' ? -1 : 0) * Number(r.amount || 0), 0),
+    Installs: view('Installs'), Maint: view('Maint'), Money: mine('Money').filter(r => admin || thisMonth_('Money', r)), Tasks: mine('Tasks').filter(r => admin || thisMonth_('Tasks', r)), Attend: attendance_(u).filter(r => admin || String(r.date).slice(0, 7) === stamp_().slice(0, 7)), Office: admin ? office_() : null, Holidays: read_('Holidays'),
     Users: admin ? read_('Users') : []
   };
 }
@@ -182,6 +185,8 @@ function save(token, n, rec) {
       const owner = admin && rec.engId ? read_('Users').find(x => x.id === rec.engId) : null;
       if (owner) { o.engId = owner.id; o.engName = owner.name; }
       else if (!old) { o.engId = u.id; o.engName = u.name; }
+      /* تاريخ سجل المهندس من الخادم ولا يقبل التغيير */
+      if (!admin && n !== 'Tasks') o.date = old ? old.date : '';
       o.date = o.date || Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm");
       if (n === 'Tasks') {
         const eng = read_('Users').find(x => x.id === o.engId && x.role !== 'admin');
