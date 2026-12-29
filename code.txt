@@ -1,10 +1,14 @@
 const TZ = 'Asia/Baghdad';
 const COLS = {
-  Users: ['id','name','pin','role','deleted'],
+  Users: ['id','name','pin','role','deleted','createdAt'],
   Installs: ['id','engId','engName','date','gov','area','customer','details','paid','amount','notes','deleted','receiver','receivedAt'],
   Maint: ['id','engId','engName','date','gov','area','customer','details','warranty','parts','paid','amount','notes','deleted','receiver','receivedAt','place'],
   Money: ['id','engId','engName','date','type','item','amount','notes','deleted','giver'],
-  Tasks: ['id','engId','engName','date','gov','area','address','customer','phone','details','notes','deleted','status','seenAt','createdAt','doneAt']
+  Tasks: ['id','engId','engName','date','gov','area','address','customer','phone','details','notes','deleted','status','seenAt','createdAt','doneAt','amount','doneNotes','photo','receiver','receivedAt'],
+  Attend: ['id','engId','engName','date','time','status','notes','lat','lng','distance','accuracy','deleted'],
+  Settings: ['id','lat','lng','radius','deleted'],
+  Holidays: ['id','date','name','deleted'],
+  Pay: ['id','engId','month','base','inst','maint','raise','bonus','note','nInst','nMaint','deleted']
 };
 
 const GIVERS = ['مصطفى', 'سفيان'];
@@ -15,8 +19,9 @@ function receive(token, n, id, name) {
   lock.waitLock(20000);
   try {
     const u = auth_(token);
-    const o = (n === 'Installs' || n === 'Maint') && read_(n).find(r => r.id === id);
+    const o = (n === 'Installs' || n === 'Maint' || n === 'Tasks') && read_(n).find(r => r.id === id);
     if (u.role !== 'admin' || !o || (name && GIVERS.indexOf(name) < 0)) throw new Error('غير مسموح');
+    if (n === 'Tasks' && (o.status !== 'منجزة' || !Number(o.amount))) throw new Error('المهمة غير مكتملة أو بلا مبلغ');
     o.receiver = name;
     o.receivedAt = name ? Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') : '';
     write_(n, o);
@@ -47,8 +52,9 @@ function ss_() {
   return SpreadsheetApp.openById(id);
 }
 
-/* شغّل هذه الدالة مرة واحدة فقط */
+/* شغّلها من المحرر بعد تحديث الكود (تكتب العناوين وتطلب صلاحية Drive) */
 function setup() {
+  folder_();
   const ss = ss_();
   Object.keys(COLS).forEach(n => {
     const sh = ss.getSheetByName(n) || ss.insertSheet(n);
@@ -87,10 +93,9 @@ function taskAct(token, id, act) {
   try {
     const u = auth_(token);
     const o = read_('Tasks').find(r => r.id === id);
-    if (!o || (u.role !== 'admin' && o.engId !== u.id) || ['seen','done'].indexOf(act) < 0) throw new Error('المهمة غير موجودة أو انتقلت لغيرك');
+    if (!o || (u.role !== 'admin' && o.engId !== u.id) || act !== 'seen') throw new Error('المهمة غير موجودة أو انتقلت لغيرك');
     o.seenAt = o.seenAt || stamp_();
-    if (act === 'done') { o.status = 'منجزة'; o.doneAt = stamp_(); }
-    else if (o.status !== 'منجزة') o.status = 'مستلمة';
+    if (o.status !== 'منجزة') o.status = 'مستلمة';
     write_('Tasks', o);
     return data_(u);
   } finally { lock.releaseLock(); }
@@ -139,9 +144,11 @@ function auth_(token) {
 function data_(u) {
   const admin = u.role === 'admin';
   const mine = n => read_(n).filter(r => admin || r.engId === u.id);
+  /* بعد استلام المدير للمبلغ لا تُرسل تفاصيل السجل للمهندس، فقط للعدّ */
+  const view = n => mine(n).map(r => admin || !r.receiver ? r : {id: r.id, engId: r.engId, date: r.date, warranty: r.warranty, place: r.place, hidden: true});
   return {
     me: {id: u.id, name: u.name, admin: admin},
-    Installs: mine('Installs'), Maint: mine('Maint'), Money: mine('Money'), Tasks: mine('Tasks'),
+    Installs: view('Installs'), Maint: view('Maint'), Money: mine('Money'), Tasks: mine('Tasks'), Attend: attendance_(u).filter(r => admin || String(r.date).slice(0, 7) === stamp_().slice(0, 7)), Office: admin ? office_() : null, Holidays: read_('Holidays'),
     Users: admin ? read_('Users') : []
   };
 }
@@ -151,18 +158,19 @@ function save(token, n, rec) {
   lock.waitLock(20000);
   try {
     const u = auth_(token), admin = u.role === 'admin';
-    if (!COLS[n] || ((n === 'Users' || n === 'Tasks') && !admin)) throw new Error('غير مسموح');
+    if (!COLS[n] || n === 'Attend' || n === 'Settings' || n === 'Holidays' || (!admin && (n === 'Users' || (n === 'Tasks' && rec.id)))) throw new Error('غير مسموح');
     const old = rec.id ? read_(n).find(r => r.id === rec.id) : null;
     if (rec.id && !old) throw new Error('السجل غير موجود');
     if (old && !admin && (old.engId !== u.id || old.type === 'سلفة')) throw new Error('غير مسموح');
     if (old && !admin && old.receiver) throw new Error('المبلغ مستلم من الإدارة، لا يمكن التعديل');
     const o = Object.assign({}, old || {id: Utilities.getUuid()});
     COLS[n].forEach(c => {
-      if (['id','engId','engName','deleted','receiver','receivedAt','status','seenAt','createdAt','doneAt'].indexOf(c) < 0 && rec[c] !== undefined) o[c] = rec[c];
+      if (['id','engId','engName','deleted','receiver','receivedAt','status','seenAt','createdAt','doneAt','doneNotes','photo'].indexOf(c) < 0 && !(n === 'Tasks' && c === 'amount') && rec[c] !== undefined) o[c] = rec[c];
     });
     if (n === 'Users') {
       o.name = String(o.name).trim();
       o.role = old ? old.role : 'eng';
+      if (!old) o.createdAt = stamp_();
       if (!o.name || String(o.pin).length < 4) throw new Error('اكتب الاسم ورقماً سرياً من 4 أرقام على الأقل');
       if (read_('Users').some(x => x.name === o.name && x.id !== o.id)) throw new Error('الاسم مستخدم');
     } else {
@@ -175,7 +183,10 @@ function save(token, n, rec) {
         if (!eng) throw new Error('اختر المهندس');
         o.phone = String(o.phone || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
         // أي تعديل يرجّع المهمة «جديدة» حتى ينتبه لها المهندس
-        if (!old || o.status !== 'منجزة' || old.engId !== o.engId) { o.status = 'جديدة'; o.seenAt = ''; o.doneAt = ''; }
+        if (!old || o.status !== 'منجزة' || old.engId !== o.engId) {
+          o.status = 'جديدة'; o.seenAt = ''; o.doneAt = ''; o.amount = 0; o.doneNotes = ''; o.photo = old && old.engId === o.engId ? old.photo : ''; o.receiver = ''; o.receivedAt = '';
+          if (!admin) { o.status = 'مستلمة'; o.seenAt = stamp_(); } // مهمة أنشأها المهندس لنفسه
+        }
         o.createdAt = o.createdAt || stamp_();
       }
       if (n === 'Money' && !admin) o.type = 'صرف';
@@ -190,6 +201,7 @@ function save(token, n, rec) {
       if (need.some(k => !String(o[k] || '').trim())) throw new Error('أكمل كل التفاصيل المطلوبة قبل الحفظ');
       if ((o.paid === 'نعم' || n === 'Money') && !o.amount) throw new Error('اكتب المبلغ');
     }
+    if (n === 'Tasks' && rec.photo) o.photo = savePhoto_(rec.photo, o);
     write_(n, o);
     return data_(auth_(token));
   } finally { lock.releaseLock(); }
@@ -201,7 +213,7 @@ function remove(token, n, id) {
   try {
     const u = auth_(token), admin = u.role === 'admin';
     const o = COLS[n] && read_(n).find(r => r.id === id);
-    if (!o || (!admin && (n === 'Users' || n === 'Tasks' || o.engId !== u.id || o.type === 'سلفة')) || o.role === 'admin' || (!admin && o.receiver))
+    if (!o || n === 'Settings' || n === 'Holidays' || (!admin && (n === 'Attend' || n === 'Users' || n === 'Tasks' || o.engId !== u.id || o.type === 'سلفة')) || o.role === 'admin' || (!admin && o.receiver))
       throw new Error('غير مسموح');
     o.deleted = 'نعم'; // يبقى محفوظاً في الشيت كأرشيف
     write_(n, o);
@@ -211,7 +223,7 @@ function remove(token, n, id) {
 
 /* يستقبل طلبات الصفحة المستضافة على GitHub Pages */
 function doPost(e) {
-  const API = {names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  const API = {payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
@@ -221,4 +233,200 @@ function doPost(e) {
     out = {error: String(err.message || err)};
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* مجلد صور الوصولات في Google Drive (خاص بصاحب التطبيق) */
+function folder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('FOLDER');
+  if (id) return DriveApp.getFolderById(id);
+  const f = DriveApp.createFolder('وصولات AMSO');
+  props.setProperty('FOLDER', f.getId());
+  return f;
+}
+
+/* إتمام المهمة: المبلغ المستلم + الملاحظات + صورة الوصل */
+function complete(token, id, amount, notes, photo) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    const o = read_('Tasks').find(r => r.id === id);
+    if (!o || (u.role !== 'admin' && o.engId !== u.id) || o.status === 'منجزة') throw new Error('غير مسموح');
+    const sum = Number(amount);
+    if (amount === '' || !(sum >= 0)) throw new Error('اكتب المبلغ المستلم');
+    if (photo) o.photo = savePhoto_(photo, o);
+    if (!o.photo) throw new Error('التقط صورة الوصل');
+    o.status = 'منجزة';
+    o.doneAt = stamp_();
+    o.seenAt = o.seenAt || o.doneAt;
+    o.amount = sum;
+    o.doneNotes = String(notes || '').trim();
+    write_('Tasks', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+function receipt(token, id) {
+  const u = auth_(token);
+  const o = read_('Tasks').find(r => r.id === id);
+  if (!o || !o.photo || (u.role !== 'admin' && o.engId !== u.id)) throw new Error('لا توجد صورة');
+  return 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(o.photo).getBlob().getBytes());
+}
+
+/* ===== الحضور ===== */
+const STATUS = ['حاضر', 'تأخير', 'مجاز', 'غائب'];
+const NEED_PLACE = ['حاضر', 'تأخير']; // الحالات اللي لازم تكون من داخل المكتب
+const NEED_NOTE = ['تأخير', 'مجاز'];  // الحالات اللي لازم لها ملاحظة
+
+function office_() { return read_('Settings')[0] || null; }
+
+/* المسافة بالأمتار بين نقطتين */
+function meters_(a, b, c, d) {
+  const r = x => x * Math.PI / 180;
+  const h = Math.pow(Math.sin(r(c - a) / 2), 2) + Math.cos(r(a)) * Math.cos(r(c)) * Math.pow(Math.sin(r(d - b) / 2), 2);
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+function attend(token, status, notes, pos) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    if (u.role === 'admin' || STATUS.indexOf(status) < 0) throw new Error('غير مسموح');
+    notes = String(notes || '').trim();
+    if (NEED_NOTE.indexOf(status) >= 0 && !notes) throw new Error('اكتب الملاحظة أولاً');
+    const now = stamp_().split(' ');
+    if (friday_(now[0]) || read_('Holidays').some(h => h.date === now[0])) throw new Error('اليوم عطلة');
+    if (read_('Attend').some(r => r.engId === u.id && r.date === now[0])) throw new Error('مسجل حضورك لهذا اليوم مسبقاً');
+    const o = {id: Utilities.getUuid(), engId: u.id, engName: u.name, date: now[0], time: now[1], status: status, notes: notes};
+    if (NEED_PLACE.indexOf(status) >= 0) {
+      const f = office_();
+      if (!f) throw new Error('الإدارة لم تثبّت موقع المكتب بعد');
+      const lat = Number(pos && pos.lat), lng = Number(pos && pos.lng), acc = Number(pos && pos.accuracy);
+      if (!lat || !lng || !(acc >= 0)) throw new Error('تعذر تحديد موقعك');
+      if (acc > 100) throw new Error('إشارة الموقع ضعيفة (دقة ' + Math.round(acc) + ' متر)، فعّل GPS واقترب من شباك وحاول مرة ثانية');
+      const dist = Math.round(meters_(lat, lng, Number(f.lat), Number(f.lng)));
+      if (dist > Number(f.radius)) throw new Error('أنت خارج نطاق المكتب: تبعد ' + dist + ' متر، والمسموح ' + f.radius + ' متر');
+      o.lat = lat; o.lng = lng; o.distance = dist; o.accuracy = Math.round(acc);
+    }
+    write_('Attend', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+/* المدير فقط: تثبيت موقع المكتب ونطاق الحضور */
+function setOffice(token, lat, lng, radius) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    lat = Number(lat); lng = Number(lng); radius = Number(radius);
+    if (u.role !== 'admin') throw new Error('غير مسموح');
+    if (!lat || !lng || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('الإحداثيات غير صحيحة');
+    if (!(radius >= 10 && radius <= 1000)) throw new Error('النطاق من 10 إلى 1000 متر');
+    const o = office_() || {id: 'office'};
+    o.lat = lat; o.lng = lng; o.radius = radius;
+    write_('Settings', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+function friday_(d) { return new Date(d + 'T00:00:00Z').getUTCDay() === 5; }
+
+/* السجل الكامل: المسجل فعلاً + «تنصيب» من سجل التنصيبات + الغياب التلقائي */
+function attendance_(u) {
+  const admin = u.role === 'admin';
+  const list = read_('Attend').filter(r => admin || r.engId === u.id);
+  if (!office_()) return list; // النظام ما يبدي يحسب قبل تثبيت موقع المكتب
+  const today = stamp_().slice(0, 10);
+  const props = PropertiesService.getScriptProperties();
+  let start = props.getProperty('ATT_START');
+  if (!start) {
+    start = read_('Attend').map(r => String(r.date)).sort()[0] || today;
+    props.setProperty('ATT_START', start);
+  }
+  const installed = {};
+  read_('Installs').forEach(r => installed[r.engId + String(r.date).slice(0, 10)] = true);
+  const off = {};
+  read_('Holidays').forEach(h => off[h.date] = true);
+  const have = {};
+  list.forEach(r => {
+    have[r.engId + r.date] = true;
+    if (r.status === 'غائب' && installed[r.engId + r.date]) r.status = 'تنصيب';
+  });
+  read_('Users').filter(x => x.role !== 'admin' && (admin || x.id === u.id)).forEach(x => {
+    const joined = String(x.createdAt || '').slice(0, 10);
+    for (let t = Date.parse(joined > start ? joined : start); t <= Date.parse(today); t += 864e5) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      if (have[x.id + d]) continue;
+      const status = installed[x.id + d] ? 'تنصيب' : d < today && !friday_(d) && !off[d] ? 'غائب' : '';
+      if (status) list.push({id: '', engId: x.id, engName: x.name, date: d, time: '', status: status, notes: ''});
+    }
+  });
+  return list;
+}
+
+/* المدير فقط: العطل الرسمية (يوم واحد أو من تاريخ إلى تاريخ) */
+function addHoliday(token, from, to, name) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    if (u.role !== 'admin') throw new Error('غير مسموح');
+    to = to || from;
+    const a = Date.parse(from), b = Date.parse(to);
+    if (!/^\d{4}-\d\d-\d\d$/.test(from) || !(b >= a) || b - a > 30 * 864e5) throw new Error('تأكد من التاريخ (أقصى مدة 31 يوم)');
+    const have = read_('Holidays').map(h => h.date);
+    for (let t = a; t <= b; t += 864e5) {
+      const d = new Date(t).toISOString().slice(0, 10);
+      if (have.indexOf(d) < 0) write_('Holidays', {id: Utilities.getUuid(), date: d, name: String(name || '').trim()});
+    }
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+function removeHoliday(token, id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    const o = read_('Holidays').find(h => h.id === id);
+    if (u.role !== 'admin' || !o) throw new Error('غير مسموح');
+    o.deleted = 'نعم';
+    write_('Holidays', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+function savePhoto_(photo, o) {
+  const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(photo));
+  if (!m || m[1].length > 3000000) throw new Error('التقط صورة الوصل');
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', o.engName + ' - ' + o.customer + ' - ' + stamp_() + '.jpg');
+  return folder_().createFile(blob).getId();
+}
+
+/* راتب المهندس (للمدير فقط): بدون rec يقرأ، ومع rec يحفظ شهر واحد */
+function payroll(token, engId, month, rec) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (auth_(token).role !== 'admin') throw new Error('غير مسموح');
+    const all = read_('Pay').filter(r => r.engId === engId);
+    const cur = all.find(r => r.month === month);
+    if (rec) {
+      const o = Object.assign({id: Utilities.getUuid()}, cur, {engId: engId, month: month, note: String(rec.note || '')});
+      ['base','inst','maint','raise','bonus','nInst','nMaint'].forEach(k => {
+        const v = Number(rec[k] || 0);
+        if (!(v >= 0)) throw new Error('المبلغ غير صحيح');
+        o[k] = rec[k] === '' ? '' : v;
+      });
+      write_('Pay', o);
+      return o;
+    }
+    if (cur) return cur;
+    /* شهر جديد: ننقل الراتب والأسعار من آخر شهر سابق */
+    const last = all.filter(r => r.month < month).sort((a, b) => b.month.localeCompare(a.month))[0] || {};
+    return {base: last.base || '', inst: last.inst || '', maint: last.maint || ''};
+  } finally { lock.releaseLock(); }
 }
