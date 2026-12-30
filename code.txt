@@ -9,6 +9,7 @@ const COLS = {
   Settings: ['id','lat','lng','radius','deleted'],
   Holidays: ['id','date','name','deleted'],
   Banner: ['id','text','deleted'],
+  Deadline: ['id','time','deleted'],
   Payroll: ['id','engId','month','base','inst','maint','nInst','nMaint','raise','bonus','note','deleted']
 };
 
@@ -155,6 +156,7 @@ function data_(u) {
   const view = n => mine(n).filter(r => admin || thisMonth_(n, r)).map(r => admin || !r.receiver ? r : {id: r.id, engId: r.engId, date: r.date, warranty: r.warranty, place: r.place, gov: r.gov, hidden: true});
   return {
     me: {id: u.id, name: u.name, admin: admin},
+    deadline: deadline_(),
     /* رصيد المهندس المرحّل من الأشهر السابقة، بدون تفاصيلها */
     carry: admin ? 0 : mine('Money').filter(r => String(r.date).slice(0, 7) < stamp_().slice(0, 7))
       .reduce((s, r) => s + (r.type === 'سلفة' ? 1 : r.type === 'صرف' ? -1 : 0) * Number(r.amount || 0), 0),
@@ -271,8 +273,29 @@ function setBanner(token, text) {
   } finally { lock.releaseLock(); }
 }
 
+/* آخر وقت لتسجيل «حاضر» بصيغة HH:mm ، والفارغ يعني بدون تحديد */
+function deadline_() {
+  const o = read_('Deadline')[0];
+  return o ? String(o.time) : '';
+}
+
+function setDeadline(token, time) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    if (u.role !== 'admin') throw new Error('غير مسموح');
+    time = String(time || '');
+    if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('وقت غير صحيح');
+    const o = read_('Deadline')[0] || {id: 'main'};
+    o.time = time;
+    write_('Deadline', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
 function doPost(e) {
-  const API = {banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  const API = {setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
@@ -346,6 +369,8 @@ function attend(token, status, notes, pos) {
     const now = stamp_().split(' ');
     if (friday_(now[0]) || read_('Holidays').some(h => h.date === now[0])) throw new Error('اليوم عطلة');
     if (read_('Attend').some(r => r.engId === u.id && r.date === now[0])) throw new Error('مسجل حضورك لهذا اليوم مسبقاً');
+    const dl = deadline_();
+    if (status === 'حاضر' && dl && now[1].slice(0, 5) > dl) throw new Error('الوقت متأخر، لا يمكن تسجيل حضور. سجّل تأخير');
     const o = {id: Utilities.getUuid(), engId: u.id, engName: u.name, date: now[0], time: now[1], status: status, notes: notes};
     if (NEED_PLACE.indexOf(status) >= 0) {
       const f = office_();
