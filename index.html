@@ -143,7 +143,7 @@ function toast(msg,kind){
   clearTimeout(t.timer);if(kind!=='wait')t.timer=setTimeout(()=>t.hidden=true,kind==='bad'?2500:1000);
 }
 function call(fn,...a){
-  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
+  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setDeadline:['💾 جاري حفظ الوقت…','✅ تم الحفظ'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
   const busy=on=>{app.style.opacity=on?.5:1;app.style.pointerEvents=on?'none':''};
   busy(true);toast(M[0],'wait');
   return new Promise(ok=>google.script.run
@@ -390,12 +390,15 @@ function attendView(){
     .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
   const mine=!admin&&(D.Attend||[]).find(r=>r.date===today);
   const f=D.Office,hol=D.Holidays||[],off=hol.find(x=>x.date===today);
+  const dl=D.deadline||'',late=!!dl&&now().slice(11,16)>dl;
+  const [dh,dm]=(dl||'09:00').split(':'),pad=i=>String(i).padStart(2,'0');
+  const dlBox=`<div class="card">⏰ آخر وقت لتسجيل الحضور: ${dl?dl:'غير محدد'}<div class="bar"><span dir="ltr" style="display:flex;gap:4px;align-items:center"><select id="lh">${opts(Array.from({length:12},(_,i)=>String(i+1)),String(dh%12||12))}</select>:<select id="lm">${opts(Array.from({length:60},(_,i)=>pad(i)),dm)}</select></span><select id="lp">${opts([['0','ص'],['12','م']],+dh<12?'0':'12')}</select></div><div class="bar"><button id="ls">حفظ الوقت</button><button class="alt" id="lx">إلغاء التحديد</button></div></div>`;
   const holBox=`<div class="card">🏖️ العطل الرسمية<label>من<input id="hf" type="date"></label><label>إلى (إذا أكثر من يوم)<input id="ht" type="date"></label><label>اسم العطلة (اختياري)<input id="hn"></label><div class="bar"><button id="hadd">إضافة عطلة</button></div>${hol.filter(x=>String(x.date).slice(0,7)===month).sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="bar"><span style="flex:1">${esc(x.date+(x.name?' - '+x.name:''))}</span><button class="alt" data-h="${x.id}">حذف</button></div>`).join('')}</div>`;
   const top=admin
-    ?`<div class="card">📍 موقع المكتب ${f?'(مثبّت)':'(غير مثبّت بعد)'}<label>الإحداثيات (خط العرض، خط الطول)<input id="ll" dir="ltr" placeholder="33.312800, 44.361500" value="${f?esc(f.lat+', '+f.lng):''}"></label><label>النطاق المسموح (متر)<input id="rad" type="number" min="10" value="${f?esc(f.radius):30}"></label><div class="bar"><button class="alt" id="here">استخدم موقعي الحالي</button><button id="sof">حفظ موقع المكتب</button></div>${f?`<a class="btn" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(f.lat+','+f.lng)}">عرض على الخريطة</a>`:''}</div>`+holBox
+    ?`<div class="card">📍 موقع المكتب ${f?'(مثبّت)':'(غير مثبّت بعد)'}<label>الإحداثيات (خط العرض، خط الطول)<input id="ll" dir="ltr" placeholder="33.312800, 44.361500" value="${f?esc(f.lat+', '+f.lng):''}"></label><label>النطاق المسموح (متر)<input id="rad" type="number" min="10" value="${f?esc(f.radius):30}"></label><div class="bar"><button class="alt" id="here">استخدم موقعي الحالي</button><button id="sof">حفظ موقع المكتب</button></div>${f?`<a class="btn" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(f.lat+','+f.lng)}">عرض على الخريطة</a>`:''}</div>`+dlBox+holBox
     :mine?`<div class="card sum">${esc(`✅ تم تسجيل ${mine.status==='حاضر'?'الحضور':mine.status}`)}</div>`
     :off||new Date(today+'T00:00:00Z').getUTCDay()===5?`<div class="card sum">${esc('اليوم عطلة'+(off&&off.name?': '+off.name:''))}</div>`
-    :`<div class="card">سجّل حالتك لهذا اليوم<div class="bar">${Object.keys(ICON).filter(s=>s!=='تنصيب').map(s=>`<button data-s="${s}" style="flex:1">${ICON[s]} ${s}</button>`).join('')}</div></div>`;
+    :`<div class="card">${late?`<p style="white-space:pre-line;font-weight:700;color:#b3261e">⏰ انتهى وقت تسجيل الحضور (${dl}) لأن الوقت متأخر.\nسجّل «تأخير».</p>`:'سجّل حالتك لهذا اليوم'}<div class="bar">${Object.keys(ICON).filter(s=>s!=='تنصيب'&&!(late&&s==='حاضر')).map(s=>`<button data-s="${s}" style="flex:1">${ICON[s]} ${s}</button>`).join('')}</div></div>`;
   const sums=admin?uniq(all.map(r=>r.engId)).map(id=>{const x=all.filter(r=>r.engId===id);return `${x[0].engName}: ${counts(x)}`}).join('\n')
     :`حسابك لشهر ${month}\n`+Object.keys(ICON).map(s=>`${ICON[s]} ${s}: ${all.filter(r=>r.status===s).length}`).join('\n');
   const item=r=>`<div class="card">${esc(`${admin?'المهندس: '+r.engName+'\n':''}${r.date}${r.time?' - '+r.time:''}\n${ICON[r.status]} ${r.status}${r.distance!==''&&r.distance!==undefined?` (على بعد ${r.distance} متر)`:''}${r.notes?'\nالملاحظة: '+r.notes:''}`)}${admin&&r.id?`<div class="bar"><button class="alt" data-x="${r.id}">حذف</button></div>`:''}</div>`;
@@ -412,6 +415,11 @@ function attendView(){
   document.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{
     if(b.textContent==='حذف'){b.textContent='اضغط مرة ثانية للتأكيد';return}
     D=await call('remove',token,'Attend',b.dataset.x);render()});
+  if($('#ls')){
+    const send=async t=>{D=await call('setDeadline',token,t);render()};
+    $('#ls').onclick=()=>send(pad($('#lh').value%12+Number($('#lp').value))+':'+$('#lm').value);
+    $('#lx').onclick=()=>send('');
+  }
   if($('#hadd'))$('#hadd').onclick=async()=>{
     if(!$('#hf').value)return toast('⚠️ اختر تاريخ العطلة','bad');
     D=await call('addHoliday',token,$('#hf').value,$('#ht').value,$('#hn').value);render()};
