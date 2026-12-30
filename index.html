@@ -106,6 +106,7 @@ h2.hi{margin:0 -12px 10px;padding:20px 12px 22px;text-align:center;font-size:21p
 #banner{position:relative;z-index:6;overflow:hidden;white-space:nowrap;background:#0d6272;color:#fff;padding:7px 0;font-weight:700}
 #banner span{display:inline-block;min-width:100%;text-align:center;animation:run linear infinite}
 @keyframes run{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+input.pw{-webkit-text-security:disc}
 </style>
 </head>
 <body><main id="app"></main>
@@ -143,7 +144,7 @@ function toast(msg,kind){
   clearTimeout(t.timer);if(kind!=='wait')t.timer=setTimeout(()=>t.hidden=true,kind==='bad'?2500:1000);
 }
 function call(fn,...a){
-  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setDeadline:['💾 جاري حفظ الوقت…','✅ تم الحفظ'],setWeekend:['💾 جاري الحفظ…','✅ تم حفظ أيام العطلة'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
+  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setDeadline:['💾 جاري حفظ الوقت…','✅ تم الحفظ'],setWeekend:['💾 جاري الحفظ…','✅ تم حفظ أيام العطلة'],addFine:['💾 جاري الحفظ…','✅ تمت إضافة الغرامة'],removeFine:['🗑️ جاري الحذف…','✅ تم الحذف'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
   const busy=on=>{app.style.opacity=on?.5:1;app.style.pointerEvents=on?'none':''};
   busy(true);toast(M[0],'wait');
   return new Promise(ok=>google.script.run
@@ -153,7 +154,7 @@ function call(fn,...a){
 function loginView(asAdmin){
   app.innerHTML=`<div class="lg"><div class="pg">${asAdmin?'<div class="adm">صفحة الإدارة</div>':''}
   <input id="u" placeholder="اسم المستخدم" aria-label="اسم المستخدم" ${asAdmin?'value="المدير" disabled':''}>
-  <input id="p" type="password" autocomplete="new-password" placeholder="كلمة المرور" aria-label="كلمة المرور">
+  <input id="p" class="pw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="كلمة المرور" aria-label="كلمة المرور">
   <button id="eye" aria-label="إظهار كلمة المرور"></button><button id="go" aria-label="دخول"></button></div></div>`;
   if(!asAdmin){
     const u=$('#u'),box=document.createElement('div');box.className='sg';box.hidden=true;$('.pg').appendChild(box);
@@ -164,7 +165,7 @@ function loginView(asAdmin){
     box.onclick=e=>{if(e.target===box)return;u.value=e.target.textContent;box.hidden=true;$('#p').value='';$('#p').focus()};
     google.script.run.withSuccessHandler(a=>{all=a;show()}).names();
   }
-  $('#eye').onclick=()=>$('#p').type=$('#p').type==='password'?'text':'password';
+  $('#eye').onclick=()=>$('#p').classList.toggle('pw');
   $('#go').onclick=async()=>{const r=await call('login',asAdmin?'':$('#u').value,$('#p').value,!!asAdmin);token=r.token;D=r.data;setMonth(now().slice(0,7));render()};
   $('#p').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
   const h=document.createElement('div'); // المدخل المخفي أسفل اليسار
@@ -176,7 +177,7 @@ function loginView(asAdmin){
 }
 function adminPin(){
   const o=document.createElement('div');o.className='ov';
-  o.innerHTML='<div class="card"><label>الرقم السري<input id="ap" type="password" inputmode="numeric"></label><div class="bar"><button id="ago">دخول</button><button class="alt" id="ax">إلغاء</button></div></div>';
+  o.innerHTML='<div class="card"><label>الرقم السري<input id="ap" class="pw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="numeric"></label><div class="bar"><button id="ago">دخول</button><button class="alt" id="ax">إلغاء</button></div></div>';
   app.appendChild(o);$('#ap').focus();
   $('#ax').onclick=()=>o.remove();
   $('#ago').onclick=async()=>{const r=await call('login','',$('#ap').value,true);token=r.token;D=r.data;setMonth(now().slice(0,7));render()};
@@ -327,6 +328,7 @@ function render(){
   const tabs=Object.keys(TITLES).filter(t=>D.me.admin||t!=='Users');
   app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
   ${D.me.admin?`<details class="card"><summary>📢 الشريط الإعلاني</summary><textarea id="bn" maxlength="300" placeholder="اكتب الإعلان هنا">${esc(BANNER)}</textarea><div class="bar"><button id="bs">نشر</button><button class="alt" id="bx">إيقاف الشريط</button></div></details>`:''}
+  ${D.me.admin?'<div class="bar"><button id="fines">⚠️ الغرامات</button></div>':''}
   <div id="alerts"></div>
   ${pending()?`<div class="card sum due">${esc(pending())}</div>`:''}
   ${D.me.admin&&tab!=='Users'?`<div class="bar"><button class="alt" id="arc">${F.arc?'✖ رجوع للشهر الحالي':'📁 الأرشيف (بحث من - إلى)'}</button></div>`:''}
@@ -334,6 +336,7 @@ function render(){
   ${tab==='Users'?'':tab==='Tasks'?`<div class="bar">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>${F.arc?`من <input type="date" id="tf" value="${F.tf||''}">إلى <input type="date" id="tt" value="${F.tt||''}">`:''}`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:!D.me.admin?'':`<div class="bar">${F.arc?`<label class="f"><b>الشهر</b><input type="month" id="month" value="${F.from.slice(0,7)}"></label><label class="f"><b>من</b><input type="date" id="from" value="${F.from}"></label><label class="f"><b>إلى</b><input type="date" id="to" value="${F.to}"></label>`:''}${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`}<div id="list"></div><nav class="tabs">${tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${TITLES[t]}</button>`).join('')}</nav>`;
   document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{go(b.dataset.t);render()});
   if($('#gs'))$('#gs').oninput=search;
+  if($('#fines'))$('#fines').onclick=()=>finesView(now().slice(0,7));
   if($('#bs')){
     const send=async t=>{showBanner(await call('setBanner',token,t));$('#bn').value=BANNER};
     $('#bs').onclick=()=>send($('#bn').value);$('#bx').onclick=()=>send('');
@@ -508,18 +511,37 @@ function engView(id,from,to){
   bindNav(render,async()=>{D=await call('refresh',token);D.Users.some(x=>x.id===id)?engView(id,from,to):render()});
 }
 let TP='';
+/* ===== الغرامات (الإدارة فقط) ===== */
+function finesView(month){
+  const list=(D.Fines||[]).filter(r=>String(r.date).slice(0,7)===month).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const name=id=>(D.Users.find(u=>u.id===id)||{}).name||'';
+  app.innerHTML=navBar()+`<h2>⚠️ الغرامات</h2><div class="card"><label>المهندس<select id="fe">${opts([['','اختر المهندس'],...engs()],'')}</select></label><label>مبلغ الغرامة (د.ع)<input id="fa" type="number" min="1" inputmode="numeric"></label><label>سبب الغرامة<textarea id="fr" maxlength="300"></textarea></label><label>التاريخ<input id="fd" type="date" value="${day(0)}"></label><div class="bar"><button id="fadd">إضافة الغرامة</button></div></div>
+  <label>عرض شهر<input id="fm" type="month" value="${month}"></label><div class="card sum">مجموع الغرامات: ${n(total(list))} د.ع</div>`+
+  (list.map(r=>`<div class="card">${esc(`المهندس: ${name(r.engId)}\nالتاريخ: ${r.date}\nالمبلغ: ${n(r.amount)} د.ع\nالسبب: ${r.reason}`)}<div class="bar"><button class="alt" data-fx="${r.id}">حذف</button></div></div>`).join('')||'<p>لا توجد غرامات بهذا الشهر.</p>');
+  $('#fm').onchange=e=>{if(e.target.value)finesView(e.target.value)};
+  $('#fadd').onclick=async()=>{
+    const e=$('#fe').value,a=Number($('#fa').value),why=$('#fr').value.trim(),d=$('#fd').value;
+    if(!e||!(a>0)||!why||!d)return toast('⚠️ اختر المهندس واكتب المبلغ والسبب','bad');
+    D=await call('addFine',token,e,a,why,d);finesView(d.slice(0,7));
+  };
+  document.querySelectorAll('[data-fx]').forEach(b=>b.onclick=async()=>{
+    if(b.textContent==='حذف'){b.textContent='اضغط مرة ثانية للتأكيد';return}
+    D=await call('removeFine',token,b.dataset.fx);finesView(month)});
+  bindNav(render,async()=>{D=await call('refresh',token);finesView(month)});
+}
 /* ===== راتب المهندس ===== */
 async function payView(id,month){
   const u=D.Users.find(x=>x.id===id),p=await call('payroll',token,id,month);
   const of=k=>D[k].filter(r=>r.engId===id&&String(r.date).slice(0,7)===month);
   const ins=of('Installs'),mai=of('Maint'),adv=of('Money').filter(r=>r.type==='سلفة'),tsk=D.Tasks.filter(r=>r.engId===id&&r.status==='منجزة'&&String(r.doneAt).slice(0,7)===month);
+  const fines=(D.Fines||[]).filter(r=>r.engId===id&&String(r.date).slice(0,7)===month);
   const F1=[['base','الراتب الأساسي'],['inst','مبلغ كل طلعة تنصيب'],['maint','مبلغ كل طلعة صيانة'],['nInst',`عدد طلعات التنصيب (المسجل: ${ins.length})`],['nMaint',`عدد طلعات الصيانة (المسجل: ${mai.length})`],['raise','زيادة'],['bonus','مكافأة']];
   app.innerHTML=navBar()+`<h2>راتب: ${esc(u.name)}</h2><label>الشهر<input id="pm" type="month" value="${month}"></label>`+F1.map(([k,t])=>`<label>${t}<input id="p_${k}" type="number" min="0" inputmode="numeric" value="${esc(p[k]??'')}" ${k[0]==='n'?'placeholder="تلقائي"':''}></label>`).join('')+
     `<label>ملاحظة<textarea id="p_note">${esc(p.note||'')}</textarea></label><div class="card sum" id="tot"></div><div class="bar"><button id="ok">حفظ</button><button id="rep">تنزيل الملف PDF</button></div>`;
   const val=()=>{const o={note:$('#p_note').value};F1.forEach(([k])=>o[k]=$('#p_'+k).value);return o};
   const calc=()=>{const o=val(),ni=o.nInst===''?ins.length:+o.nInst,nm=o.nMaint===''?mai.length:+o.nMaint;
     const total=+o.base+ni*o.inst+nm*o.maint+ +o.raise+ +o.bonus,loan=adv.reduce((s,r)=>s+(+r.amount||0),0);
-    return {o,total,rows:[['الراتب الأساسي',+o.base],[`طلعات التنصيب (${ni} × ${n(+o.inst)})`,ni*o.inst],[`طلعات الصيانة (${nm} × ${n(+o.maint)})`,nm*o.maint],['زيادة',+o.raise],['مكافأة',+o.bonus],['الراتب الكلي',total],['السلف',loan],['الصافي بعد السلف',total-loan]]}};
+    return {o,total,rows:[['الراتب الأساسي',+o.base],[`طلعات التنصيب (${ni} × ${n(+o.inst)})`,ni*o.inst],[`طلعات الصيانة (${nm} × ${n(+o.maint)})`,nm*o.maint],['زيادة',+o.raise],['مكافأة',+o.bonus],['الراتب الكلي',total],['السلف',loan],['الغرامات',fines.reduce((t,r)=>t+(+r.amount||0),0)],['الصافي بعد السلف والغرامات',total-loan-fines.reduce((t,r)=>t+(+r.amount||0),0)]]}};
   const show=()=>$('#tot').textContent=calc().rows.map(([t,v])=>`${t}: ${n(v)} د.ع`).join('\n');
   F1.forEach(([k])=>$('#p_'+k).oninput=show);show();
   $('#pm').onchange=e=>{if(e.target.value)payView(id,e.target.value)};
@@ -529,7 +551,7 @@ async function payView(id,month){
     const w=window.open('','_blank');if(!w)return toast('اسمح بالنوافذ المنبثقة ثم أعد المحاولة','bad');
     const c=calc(),tb=(h,rows)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`;
     const job=a=>tb(['التاريخ','الزبون','المحافظة','المنطقة','التفاصيل'],a.map(r=>[String(r.date).replace('T',' '),r.customer,r.gov,r.area,r.details]));
-    w.document.write(h12(`<html dir="rtl"><head><title>راتب ${esc(u.name)} ${month}</title><style>body{font-family:Tahoma}table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid #555;padding:4px}</style></head><body><h2>كشف راتب: ${esc(u.name)} - ${month}</h2>${tb(['البند','المبلغ (د.ع)'],c.rows.map(([t,v])=>[t,n(v)]))}<p>${esc(c.o.note)}</p><h3>التنصيبات</h3>${job(ins)}<h3>الصيانة</h3>${job(mai)}<h3>المهام المنجزة</h3>${job(tsk)}<h3>السلف</h3>${tb(['التاريخ','المفردة','المبلغ'],adv.map(r=>[String(r.date).replace('T',' '),r.item,n(r.amount)]))}</body></html>`));
+    w.document.write(h12(`<html dir="rtl"><head><title>راتب ${esc(u.name)} ${month}</title><style>body{font-family:Tahoma}table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid #555;padding:4px}</style></head><body><h2>كشف راتب: ${esc(u.name)} - ${month}</h2>${tb(['البند','المبلغ (د.ع)'],c.rows.map(([t,v])=>[t,n(v)]))}<p>${esc(c.o.note)}</p><h3>التنصيبات</h3>${job(ins)}<h3>الصيانة</h3>${job(mai)}<h3>المهام المنجزة</h3>${job(tsk)}<h3>الغرامات</h3>${tb(['التاريخ','السبب','المبلغ'],fines.map(r=>[r.date,r.reason,n(r.amount)]))}<h3>السلف</h3>${tb(['التاريخ','المفردة','المبلغ'],adv.map(r=>[String(r.date).replace('T',' '),r.item,n(r.amount)]))}</body></html>`));
     w.document.close();setTimeout(()=>{w.focus();w.print()},500);
   };
 }
@@ -571,7 +593,7 @@ function form(r){
     sel[k]?`<select id="${k}">${opts(sel[k],v[k])}</select>`:
     k==='notes'?`<textarea id="${k}">${esc(v[k])}</textarea>`:
     k==='date'?`<input id="date" type="hidden" value="${esc(v[k])}"><div class="bar"><input type="date" id="d_d"><span dir="ltr" style="display:flex;align-items:center;gap:4px"><select id="d_h" aria-label="الساعة"></select>:<select id="d_m" aria-label="الدقيقة"></select></span><select id="d_p" aria-label="صباحاً أو مساءً"></select></div>`:
-    `<input id="${k}" value="${esc(v[k])}" type="${k==='pin'?'password':k==='date'?'datetime-local':k==='amount'?'number':k==='phone'?'tel':'text'}" ${sug[k]?`list="l_${k}" autocomplete="off"`:''}>${sug[k]?`<datalist id="l_${k}">${opts(sug[k])}</datalist>`:''}`}</label>`).join('')+
+    `<input id="${k}" value="${esc(v[k])}" ${k==='pin'?'class="pw" autocomplete="off" ':''}type="${k==='pin'?'text':k==='date'?'datetime-local':k==='amount'?'number':k==='phone'?'tel':'text'}" ${sug[k]?`list="l_${k}" autocomplete="off"`:''}>${sug[k]?`<datalist id="l_${k}">${opts(sug[k])}</datalist>`:''}`}</label>`).join('')+
     (tab==='Tasks'?'<label>📷 تصوير الوصف<input id="tph" type="file" accept="image/*" capture="environment"></label><img id="tpv" alt="معاينة الوصف" style="max-width:100%" hidden>':'')+'<div id="hist"></div><div class="bar"><button id="ok">حفظ</button><button class="alt" id="no">رجوع</button></div>';
   t24();
   if($('#tph'))$('#tph').onchange=async e=>{TP='';$('#tpv').hidden=true;const x=e.target.files[0];if(!x)return;
