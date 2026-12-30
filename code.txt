@@ -9,6 +9,7 @@ const COLS = {
   Settings: ['id','lat','lng','radius','deleted'],
   Holidays: ['id','date','name','deleted'],
   Banner: ['id','text','deleted'],
+  Fines: ['id','engId','date','amount','reason','deleted'],
   Deadline: ['id','time','deleted'],
   Payroll: ['id','engId','month','base','inst','maint','nInst','nMaint','raise','bonus','note','deleted']
 };
@@ -159,6 +160,7 @@ function data_(u) {
     deadline: deadline_(),
     lateDeadline: deadline_('late'),
     weekend: weekend_(),
+    Fines: admin ? read_('Fines') : [],
     /* رصيد المهندس المرحّل من الأشهر السابقة، بدون تفاصيلها */
     carry: admin ? 0 : mine('Money').filter(r => String(r.date).slice(0, 7) < stamp_().slice(0, 7))
       .reduce((s, r) => s + (r.type === 'سلفة' ? 1 : r.type === 'صرف' ? -1 : 0) * Number(r.amount || 0), 0),
@@ -167,12 +169,14 @@ function data_(u) {
   };
 }
 
+const OWN_ = ['Payroll', 'Banner', 'Deadline', 'Fines'];
+
 function save(token, n, rec) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const u = auth_(token), admin = u.role === 'admin';
-    if (!COLS[n] || n === 'Attend' || n === 'Settings' || n === 'Holidays' || (!admin && (n === 'Users' || (n === 'Tasks' && rec.id)))) throw new Error('غير مسموح');
+    if (!COLS[n] || OWN_.indexOf(n) >= 0 || n === 'Attend' || n === 'Settings' || n === 'Holidays' || (!admin && (n === 'Users' || (n === 'Tasks' && rec.id)))) throw new Error('غير مسموح');
     const old = rec.id ? read_(n).find(r => r.id === rec.id) : null;
     if (rec.id && !old) throw new Error('السجل غير موجود');
     if (old && !admin && (old.engId !== u.id || old.type === 'سلفة')) throw new Error('غير مسموح');
@@ -228,7 +232,7 @@ function remove(token, n, id) {
   try {
     const u = auth_(token), admin = u.role === 'admin';
     const o = COLS[n] && read_(n).find(r => r.id === id);
-    if (!o || n === 'Settings' || n === 'Holidays' || (!admin && (n === 'Attend' || n === 'Users' || n === 'Tasks' || o.engId !== u.id || o.type === 'سلفة')) || o.role === 'admin' || (!admin && o.receiver))
+    if (!o || OWN_.indexOf(n) >= 0 || n === 'Settings' || n === 'Holidays' || (!admin && (n === 'Attend' || n === 'Users' || n === 'Tasks' || o.engId !== u.id || o.type === 'سلفة')) || o.role === 'admin' || (!admin && o.receiver))
       throw new Error('غير مسموح');
     o.deleted = 'نعم'; // يبقى محفوظاً في الشيت كأرشيف
     write_(n, o);
@@ -299,8 +303,38 @@ function setDeadline(token, time, kind) {
   } finally { lock.releaseLock(); }
 }
 
+/* المدير فقط: الغرامات */
+function addFine(token, engId, amount, reason, date) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    if (u.role !== 'admin') throw new Error('غير مسموح');
+    amount = Number(amount);
+    reason = String(reason || '').trim().slice(0, 300);
+    if (!(amount > 0) || !reason || !/^\d{4}-\d\d-\d\d$/.test(date)) throw new Error('أكمل المبلغ والسبب والتاريخ');
+    if (!read_('Users').some(x => x.id === engId && x.role !== 'admin')) throw new Error('اختر المهندس');
+    write_('Fines', {id: Utilities.getUuid(), engId: engId, date: date, amount: amount, reason: reason});
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
+function removeFine(token, id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    if (u.role !== 'admin') throw new Error('غير مسموح');
+    const o = read_('Fines').find(r => r.id === id);
+    if (!o) throw new Error('السجل غير موجود');
+    o.deleted = 'نعم';
+    write_('Fines', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
 function doPost(e) {
-  const API = {setWeekend, setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  const API = {addFine, removeFine, setWeekend, setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
