@@ -103,6 +103,9 @@ h2.hi{margin:0 -12px 10px;padding:20px 12px 22px;text-align:center;font-size:21p
 .side{position:sticky;top:92px;margin-top:8px;display:grid;gap:6px}
 .side div{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--hot);border-radius:12px;padding:8px 4px;text-align:center;font-size:12px;font-weight:700}
 .side b{display:block;font-size:26px;color:var(--main)}
+#banner{position:relative;z-index:6;overflow:hidden;white-space:nowrap;background:#0d6272;color:#fff;padding:7px 0;font-weight:700}
+#banner span{display:inline-block;min-width:100%;text-align:center;animation:run linear infinite}
+@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 </style>
 </head>
 <body><main id="app"></main>
@@ -140,7 +143,7 @@ function toast(msg,kind){
   clearTimeout(t.timer);if(kind!=='wait')t.timer=setTimeout(()=>t.hidden=true,kind==='bad'?2500:1000);
 }
 function call(fn,...a){
-  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
+  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
   const busy=on=>{app.style.opacity=on?.5:1;app.style.pointerEvents=on?'none':''};
   busy(true);toast(M[0],'wait');
   return new Promise(ok=>google.script.run
@@ -323,6 +326,7 @@ function render(){
   if(!D.me.admin||!F.arc)setMonth(now().slice(0,7));
   const tabs=Object.keys(TITLES).filter(t=>D.me.admin||t!=='Users');
   app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
+  ${D.me.admin?`<details class="card"><summary>📢 الشريط الإعلاني</summary><textarea id="bn" maxlength="300" placeholder="اكتب الإعلان هنا">${esc(BANNER)}</textarea><div class="bar"><button id="bs">نشر</button><button class="alt" id="bx">إيقاف الشريط</button></div></details>`:''}
   <div id="alerts"></div>
   ${pending()?`<div class="card sum due">${esc(pending())}</div>`:''}
   ${D.me.admin&&tab!=='Users'?`<div class="bar"><button class="alt" id="arc">${F.arc?'✖ رجوع للشهر الحالي':'📁 الأرشيف (بحث من - إلى)'}</button></div>`:''}
@@ -330,6 +334,10 @@ function render(){
   ${tab==='Users'?'':tab==='Tasks'?`<div class="bar">${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>${F.arc?`من <input type="date" id="tf" value="${F.tf||''}">إلى <input type="date" id="tt" value="${F.tt||''}">`:''}`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`:!D.me.admin?'':`<div class="bar">${F.arc?`<label class="f"><b>الشهر</b><input type="month" id="month" value="${F.from.slice(0,7)}"></label><label class="f"><b>من</b><input type="date" id="from" value="${F.from}"></label><label class="f"><b>إلى</b><input type="date" id="to" value="${F.to}"></label>`:''}${D.me.admin?`<select id="eng">${opts([['','كل المهندسين'],...engs()],F.eng)}</select>`:''}<input id="q" placeholder="بحث: زبون، منطقة..." value="${esc(F.q)}"></div>`}<div id="list"></div><nav class="tabs">${tabs.map(t=>`<button class="${t===tab?'on':''}" data-t="${t}">${TITLES[t]}</button>`).join('')}</nav>`;
   document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{go(b.dataset.t);render()});
   if($('#gs'))$('#gs').oninput=search;
+  if($('#bs')){
+    const send=async t=>{showBanner(await call('setBanner',token,t));$('#bn').value=BANNER};
+    $('#bs').onclick=()=>send($('#bn').value);$('#bx').onclick=()=>send('');
+  }
   if($('#arc'))$('#arc').onclick=()=>{F.arc=!F.arc;F.tf=F.tt='';render()};
   if(tab==='Attend')return attendView();
   ['from','to','tf','tt','eng','q'].forEach(k=>{const e=$('#'+k);if(e)e.oninput=()=>{F[k]=e.value;list()}});
@@ -524,6 +532,17 @@ function fix12(node){
   }
 }
 new MutationObserver(m=>m.forEach(r=>r.type==='characterData'?fix12(r.target):r.addedNodes.forEach(fix12))).observe(document.body,{childList:true,subtree:true,characterData:true});
+/* ===== الشريط الإعلاني ===== */
+let BANNER='';
+function showBanner(t){
+  BANNER=String(t||'');let b=$('#banner');
+  if(!BANNER){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='banner';b.dir='ltr';document.body.prepend(b)}
+  b.innerHTML='<span dir="rtl"></span>';b.firstChild.textContent=BANNER;
+  b.firstChild.style.animationDuration=Math.max(12,BANNER.length/5)+'s';
+}
+const loadBanner=()=>google.script.run.withSuccessHandler(showBanner).withFailureHandler(()=>{}).banner();
+loadBanner();setInterval(loadBanner,300000);
 function t24(){
   const x=$('#date');if(!x)return;
   const [d,t='00:00']=String(x.value).split('T'),[h,m='00']=t.split(':');
