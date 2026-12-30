@@ -457,14 +457,18 @@ function engView(id,from,to){
     `مبالغ لم تُسلَّم للإدارة: ${n(total(due))} د.ع`].join('\n');
   const body=[['Installs',ins],['Maint',mnt],['Tasks',tsk],['Money',mon],['Attend',att]]
     .map(([t,x])=>`<h3>${TITLES[t]} (${x.length})</h3>${x.map(r=>`<div class="card">${esc(line(r,t))}</div>`).join('')||'<p>لا توجد سجلات.</p>'}`).join('');
-  app.innerHTML=navBar()+`<h2>${esc(u.name)}</h2><div class="bar">من <input type="date" id="pf" value="${from}">إلى <input type="date" id="pt" value="${to}"></div><div class="bar"><button id="pp">تقرير PDF / طباعة</button></div><div class="card sum">${esc(sum)}</div>`+body;
+  app.innerHTML=navBar()+`<h2>${esc(u.name)}</h2><div class="bar">من <input type="date" id="pf" value="${from}">إلى <input type="date" id="pt" value="${to}"></div><div class="bar"><button id="pp">طباعة مختصرة PDF</button><button class="alt" id="pd">طباعة مفصلة</button></div><div class="card sum">${esc(sum)}</div>`+body;
   $('#pf').onchange=e=>{if(e.target.value)engView(id,e.target.value,to)};
   $('#pt').onchange=e=>{if(e.target.value)engView(id,from,e.target.value)};
-  $('#pp').onclick=()=>{
+  const days=s=>att.filter(r=>r.status===s).length;
+  const brief=`<table>${[['عدد التنصيبات',ins.length],['عدد الصيانة',mnt.length],['عدد أيام الحضور',days('حاضر')+days('تأخير')+days('تنصيب')],['عدد أيام الغياب',days('غائب')],['عدد مرات التأخير',days('تأخير')]].map(([t,c])=>`<tr><th>${t}</th><td>${c}</td></tr>`).join('')}</table>`;
+  const print=full=>{
     const w=window.open('','_blank');if(!w)return toast('اسمح بالنوافذ المنبثقة ثم أعد المحاولة','bad');
-    w.document.write(h12(`<html dir="rtl"><head><meta charset="utf-8"><title>ملف ${esc(u.name)}</title><style>body{font-family:Tahoma,sans-serif;font-size:12px;margin:16px}.card{white-space:pre-line;border:1px solid #999;border-radius:6px;padding:6px;margin:4px 0;break-inside:avoid}h3{margin:12px 0 4px}</style></head><body><h2>ملف المهندس: ${esc(u.name)}</h2><p>من ${from} إلى ${to}</p><div class="card">${esc(sum)}</div>${body}</body></html>`));
+    w.document.write(h12(`<html dir="rtl"><head><meta charset="utf-8"><title>ملف ${esc(u.name)}</title><style>body{font-family:Tahoma,sans-serif;font-size:12px;margin:16px}table{border-collapse:collapse;width:100%;font-size:16px}th,td{border:1px solid #999;padding:8px;text-align:right}.card{white-space:pre-line;border:1px solid #999;border-radius:6px;padding:6px;margin:4px 0;break-inside:avoid}h3{margin:12px 0 4px}</style></head><body><h2>ملف المهندس: ${esc(u.name)}</h2><p>من ${from} إلى ${to}</p>${full?`<div class="card">${esc(sum)}</div>${body}`:brief}</body></html>`));
     w.document.close();setTimeout(()=>{w.focus();w.print()},500);
   };
+  $('#pp').onclick=()=>print(false);
+  $('#pd').onclick=()=>print(true);
   bindNav(render,async()=>{D=await call('refresh',token);D.Users.some(x=>x.id===id)?engView(id,from,to):render()});
 }
 let TP='';
