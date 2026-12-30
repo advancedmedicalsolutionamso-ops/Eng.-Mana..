@@ -457,18 +457,32 @@ function engView(id,from,to){
     `مبالغ لم تُسلَّم للإدارة: ${n(total(due))} د.ع`].join('\n');
   const body=[['Installs',ins],['Maint',mnt],['Tasks',tsk],['Money',mon],['Attend',att]]
     .map(([t,x])=>`<h3>${TITLES[t]} (${x.length})</h3>${x.map(r=>`<div class="card">${esc(line(r,t))}</div>`).join('')||'<p>لا توجد سجلات.</p>'}`).join('');
-  app.innerHTML=navBar()+`<h2>${esc(u.name)}</h2><div class="bar">من <input type="date" id="pf" value="${from}">إلى <input type="date" id="pt" value="${to}"></div><div class="bar"><button id="pp">طباعة مختصرة PDF</button><button class="alt" id="pd">طباعة مفصلة</button></div><div class="card sum">${esc(sum)}</div>`+body;
+  app.innerHTML=navBar()+`<h2>${esc(u.name)}</h2><div class="bar">من <input type="date" id="pf" value="${from}">إلى <input type="date" id="pt" value="${to}"></div><div class="bar"><button id="pp">طباعة PDF</button><button class="alt" id="px">تنزيل Excel</button></div><div class="card sum">${esc(sum)}</div>`+body;
   $('#pf').onchange=e=>{if(e.target.value)engView(id,e.target.value,to)};
   $('#pt').onchange=e=>{if(e.target.value)engView(id,from,e.target.value)};
-  const days=s=>att.filter(r=>r.status===s).length;
-  const brief=`<table>${[['عدد التنصيبات',ins.length],['عدد الصيانة',mnt.length],['عدد أيام الحضور',days('حاضر')+days('تأخير')+days('تنصيب')],['عدد أيام الغياب',days('غائب')],['عدد مرات التأخير',days('تأخير')]].map(([t,c])=>`<tr><th>${t}</th><td>${c}</td></tr>`).join('')}</table>`;
-  const print=full=>{
+  const cnt=s=>att.filter(r=>r.status===s).length,war=w=>mnt.filter(r=>r.warranty===w).length;
+  const table=[
+    ['عدد التنصيبات',ins.length],['مبلغ التنصيبات (د.ع)',total(ins)],['محافظات التنصيب',govs(ins)],
+    ['عدد الصيانة',mnt.length],...WAR.map(w=>['صيانة '+w,war(w)]),['مبلغ الصيانة (د.ع)',total(mnt)],['محافظات الصيانة',govs(mnt)],
+    ['عدد المهام',tsk.length],['المهام المنجزة',done.length],['المهام غير المنجزة',tsk.length-done.length],['مبلغ المهام (د.ع)',total(done)],
+    ...Object.keys(ICON).map(s=>[s,cnt(s)]),
+    ['المسلَّم له (د.ع)',total(mon.filter(r=>r.type==='سلفة'))],['المصروف (د.ع)',total(mon.filter(r=>r.type==='صرف'))],
+    ['المتبقي (د.ع)',net(D.Money.filter(r=>r.engId===id&&String(r.date).slice(0,10)<=to))],['مبالغ لم تُسلَّم للإدارة (د.ع)',total(due)]];
+  $('#pp').onclick=()=>{
     const w=window.open('','_blank');if(!w)return toast('اسمح بالنوافذ المنبثقة ثم أعد المحاولة','bad');
-    w.document.write(h12(`<html dir="rtl"><head><meta charset="utf-8"><title>ملف ${esc(u.name)}</title><style>body{font-family:Tahoma,sans-serif;font-size:12px;margin:16px}table{border-collapse:collapse;width:100%;font-size:16px}th,td{border:1px solid #999;padding:8px;text-align:right}.card{white-space:pre-line;border:1px solid #999;border-radius:6px;padding:6px;margin:4px 0;break-inside:avoid}h3{margin:12px 0 4px}</style></head><body><h2>ملف المهندس: ${esc(u.name)}</h2><p>من ${from} إلى ${to}</p>${full?`<div class="card">${esc(sum)}</div>${body}`:brief}</body></html>`));
+    w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>ملف ${esc(u.name)}</title><style>body{font-family:Tahoma,sans-serif;margin:24px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #555;padding:6px 10px;text-align:right}th{background:#eef4f4;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><h2>ملف المهندس: ${esc(u.name)}</h2><p>من ${from} إلى ${to}</p><table><tr><th>البند</th><th>القيمة</th></tr>${table.map(([k,v])=>`<tr><td>${k}</td><td>${esc(typeof v==='number'?n(v):v)}</td></tr>`).join('')}</table></body></html>`);
     w.document.close();setTimeout(()=>{w.focus();w.print()},500);
   };
-  $('#pp').onclick=()=>print(false);
-  $('#pd').onclick=()=>print(true);
+  $('#px').onclick=async()=>{
+    try{
+      if(!window.XLSX)await new Promise((ok,no)=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.appendChild(t)});
+      const sh=XLSX.utils.aoa_to_sheet([['ملف المهندس',u.name],['من',from],['إلى',to],[],['البند','القيمة'],...table]);
+      sh['!cols']=[{wch:32},{wch:40}];
+      const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
+      XLSX.utils.book_append_sheet(wb,sh,'ملخص');
+      XLSX.writeFile(wb,`${u.name} ${from} - ${to}.xlsx`);
+    }catch(e){toast('❌ تعذر تنزيل ملف Excel، تأكد من الإنترنت','bad')}
+  };
   bindNav(render,async()=>{D=await call('refresh',token);D.Users.some(x=>x.id===id)?engView(id,from,to):render()});
 }
 let TP='';
