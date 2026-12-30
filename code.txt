@@ -8,6 +8,7 @@ const COLS = {
   Attend: ['id','engId','engName','date','time','status','notes','lat','lng','distance','accuracy','deleted'],
   Settings: ['id','lat','lng','radius','deleted'],
   Holidays: ['id','date','name','deleted'],
+  Banner: ['id','text','deleted'],
   Payroll: ['id','engId','month','base','inst','maint','nInst','nMaint','raise','bonus','note','deleted']
 };
 
@@ -252,8 +253,26 @@ function payroll(token, engId, month, d) {
   } finally { lock.releaseLock(); }
 }
 
+/* الشريط الإعلاني: القراءة للجميع، والتعديل للمدير فقط */
+function banner() {
+  const o = read_('Banner')[0];
+  return o ? String(o.text) : '';
+}
+
+function setBanner(token, text) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (auth_(token).role !== 'admin') throw new Error('غير مسموح');
+    const o = read_('Banner')[0] || {id: 'main'};
+    o.text = String(text || '').trim().slice(0, 300);
+    write_('Banner', o);
+    return o.text;
+  } finally { lock.releaseLock(); }
+}
+
 function doPost(e) {
-  const API = {payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  const API = {banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
