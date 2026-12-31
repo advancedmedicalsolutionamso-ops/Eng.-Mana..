@@ -4,7 +4,7 @@ const COLS = {
   Installs: ['id','engId','engName','date','gov','area','customer','details','paid','amount','notes','deleted','receiver','receivedAt'],
   Maint: ['id','engId','engName','date','gov','area','customer','details','warranty','parts','paid','amount','notes','deleted','receiver','receivedAt','place'],
   Money: ['id','engId','engName','date','type','item','amount','notes','deleted','giver'],
-  Tasks: ['id','engId','engName','date','gov','area','address','customer','phone','details','notes','deleted','status','seenAt','createdAt','doneAt','amount','doneNotes','photo','receiver','receivedAt'],
+  Tasks: ['id','engId','engName','date','gov','area','address','customer','phone','details','notes','deleted','status','seenAt','createdAt','doneAt','amount','doneNotes','photo','receiver','receivedAt','receiptImg'],
   Attend: ['id','engId','engName','date','time','status','notes','lat','lng','distance','accuracy','deleted'],
   Settings: ['id','lat','lng','radius','deleted'],
   Holidays: ['id','date','name','deleted'],
@@ -77,6 +77,8 @@ function sheet_(n) {
   if (!sh) {
     sh = ss.insertSheet(n);
     sh.getRange(1, 1, 1, COLS[n].length).setValues([COLS[n]]);
+  } else if (sh.getLastColumn() < COLS[n].length) {
+    sh.getRange(1, 1, 1, COLS[n].length).setValues([COLS[n]]); // عمود جديد أضيف بتحديث
   }
   return sh;
 }
@@ -220,6 +222,14 @@ function save(token, n, rec) {
       const need = {Installs: ['customer','area','details'], Maint: ['customer','area','details','place'], Money: ['item'], Tasks: ['customer','phone','area','details']}[n] || [];
       if (need.some(k => !String(o[k] || '').trim())) throw new Error('أكمل كل التفاصيل المطلوبة قبل الحفظ');
       if ((o.paid === 'نعم' || n === 'Money') && !o.amount) throw new Error('اكتب المبلغ');
+      if (n === 'Tasks') {
+        /* صورة الوصل: إلزامية عندما ينشئ المهندس المهمة */
+        const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(rec.photo || ''));
+        if (m && m[1].length <= 3000000) {
+          const blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', 'وصل - ' + o.engName + ' - ' + o.customer + ' - ' + stamp_() + '.jpg');
+          o.receiptImg = folder_().createFile(blob).getId();
+        } else if (!admin && !old) throw new Error('صوّر الوصل قبل الحفظ');
+      }
     }
     write_(n, o);
     return data_(auth_(token));
@@ -333,8 +343,25 @@ function removeFine(token, id) {
   } finally { lock.releaseLock(); }
 }
 
+/* المدير فقط: تغيير حالة حضور مهندس في يوم معين */
+function setStatus(token, engId, date, status) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    if (u.role !== 'admin') throw new Error('غير مسموح');
+    const eng = read_('Users').find(x => x.id === engId && x.role !== 'admin');
+    if (!eng || STATUS.indexOf(status) < 0 || !/^\d{4}-\d\d-\d\d$/.test(date) || date > stamp_().slice(0, 10)) throw new Error('تأكد من المهندس والتاريخ والحالة');
+    const o = read_('Attend').find(r => r.engId === engId && String(r.date) === date) || {id: Utilities.getUuid(), engId: engId, engName: eng.name, date: date, time: ''};
+    o.status = status;
+    o.notes = 'تعديل الإدارة';
+    write_('Attend', o);
+    return data_(u);
+  } finally { lock.releaseLock(); }
+}
+
 function doPost(e) {
-  const API = {addFine, removeFine, setWeekend, setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  const API = {setStatus, addFine, removeFine, setWeekend, setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
@@ -376,11 +403,12 @@ function complete(token, id, amount, notes) {
   } finally { lock.releaseLock(); }
 }
 
-function receipt(token, id) {
+function receipt(token, id, kind) {
   const u = auth_(token);
   const o = read_('Tasks').find(r => r.id === id);
-  if (!o || !o.photo || (u.role !== 'admin' && o.engId !== u.id)) throw new Error('لا توجد صورة');
-  return 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(o.photo).getBlob().getBytes());
+  const file = o && (kind === 'receipt' ? o.receiptImg : o.photo);
+  if (!file || (u.role !== 'admin' && o.engId !== u.id)) throw new Error('لا توجد صورة');
+  return 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(file).getBlob().getBytes());
 }
 
 /* ===== الحضور ===== */
@@ -420,7 +448,7 @@ function attend(token, status, notes, pos) {
       if (!lat || !lng || !(acc >= 0)) throw new Error('تعذر تحديد موقعك');
       if (acc > 100) throw new Error('إشارة الموقع ضعيفة (دقة ' + Math.round(acc) + ' متر)، فعّل GPS واقترب من شباك وحاول مرة ثانية');
       const dist = Math.round(meters_(lat, lng, Number(f.lat), Number(f.lng)));
-      if (dist > Number(f.radius)) throw new Error('أنت خارج نطاق المكتب: تبعد ' + dist + ' متر، والمسموح ' + f.radius + ' متر');
+      if (dist > Number(f.radius)) throw new Error('لا يسمح لك بتسجيل الحضور قبل الوصول إلى الشركة');
       o.lat = lat; o.lng = lng; o.distance = dist; o.accuracy = Math.round(acc);
     }
     write_('Attend', o);
@@ -488,7 +516,7 @@ function attendance_(u) {
   const have = {};
   list.forEach(r => {
     have[r.engId + r.date] = true;
-    if (r.status === 'غائب' && installed[r.engId + r.date]) r.status = 'تنصيب';
+    if (r.status === 'غائب' && r.notes !== 'تعديل الإدارة' && installed[r.engId + r.date]) r.status = 'تنصيب';
   });
   read_('Users').filter(x => x.role !== 'admin' && (admin || x.id === u.id)).forEach(x => {
     const joined = String(x.createdAt || '').slice(0, 10);
