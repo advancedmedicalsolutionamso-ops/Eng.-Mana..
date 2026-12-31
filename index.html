@@ -144,7 +144,7 @@ function toast(msg,kind){
   clearTimeout(t.timer);if(kind!=='wait')t.timer=setTimeout(()=>t.hidden=true,kind==='bad'?2500:1000);
 }
 function call(fn,...a){
-  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setDeadline:['💾 جاري حفظ الوقت…','✅ تم الحفظ'],setWeekend:['💾 جاري الحفظ…','✅ تم حفظ أيام العطلة'],addFine:['💾 جاري الحفظ…','✅ تمت إضافة الغرامة'],removeFine:['🗑️ جاري الحذف…','✅ تم الحذف'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
+  const M={payroll:['⏳ لحظة…','✅ تم'],addHoliday:['💾 جاري حفظ العطلة…','✅ تم حفظ العطلة'],removeHoliday:['🗑️ جاري الحذف…','✅ تم الحذف'],attend:['📍 جاري تسجيل الحضور…','✅ تم التسجيل'],setOffice:['💾 جاري حفظ الموقع…','✅ تم حفظ موقع المكتب'],complete:['📤 جاري الحفظ…','✅ تم إكمال المهمة'],receipt:['🖼️ جاري فتح الصورة…','✅ تم'],taskAct:['⏳ جاري التأشير…','✅ تم'],receive:['⏳ جاري التأشير…','✅ تم التأشير'],setDeadline:['💾 جاري حفظ الوقت…','✅ تم الحفظ'],setWeekend:['💾 جاري الحفظ…','✅ تم حفظ أيام العطلة'],addFine:['💾 جاري الحفظ…','✅ تمت إضافة الغرامة'],removeFine:['🗑️ جاري الحذف…','✅ تم الحذف'],setStatus:['💾 جاري الحفظ…','✅ تم تغيير الحالة'],setBanner:['💾 جاري الحفظ…','✅ تم تحديث الشريط'],login:['🔑 جاري الدخول…','✅ تم الدخول'],save:['💾 جاري الحفظ…','✅ تم الحفظ'],remove:['🗑️ جاري الحذف…','✅ تم الحذف'],refresh:['🔄 جاري التحديث…','✅ تم التحديث'],logout:['🚪 جاري الخروج…','👋 تم الخروج']}[fn];
   const busy=on=>{app.style.opacity=on?.5:1;app.style.pointerEvents=on?'none':''};
   busy(true);toast(M[0],'wait');
   return new Promise(ok=>google.script.run
@@ -225,8 +225,9 @@ function taskCard(r){
   const done=r.status==='منجزة',sum=Number(r.amount)||0;
   const pay=done&&sum?`<div class="st ${r.receiver?'':'due'}">${esc(r.receiver?`✔ تم السداد، المستلم: ${r.receiver} (${r.receivedAt})`:'⚠ لم يتم السداد')}</div>`:'';
   const extra=done?`\nالمبلغ المستلم: ${n(sum)} د.ع${r.doneNotes?'\nملاحظات الإنجاز: '+r.doneNotes:''}`:'';
-  const shot=r.photo?`<button class="alt" data-img="${r.id}">🖼️ صورة الوصف</button>`:'';
+  const shot=r.photo?`<button class="alt" data-img="${r.id}">🖼️ صورة الوصل</button>`:'';
   const rb=(k,t)=>`<button data-r="${r.id}" data-n="${k}">${t}</button>`;
+  const bill=r.receiptImg?`<button data-img="${r.id}" data-kind="receipt">🧾 صورة الوصل</button>`:'';
   const recv=D.me.admin&&done&&sum?(r.receiver?rb('','إلغاء الاستلام'):rb('مصطفى','استلمه مصطفى')+rb('سفيان','استلمه سفيان')):'';
   const st=done?`✔ تم إكمال المهمة (${r.doneAt})`:r.status==='مستلمة'?`👁 استلمها المهندس (${r.seenAt})`:'🔔 جديدة، لم تُستلم';
   const act=(a,t)=>`<button data-a="${a}" data-id="${r.id}">${t}</button>`;
@@ -234,7 +235,7 @@ function taskCard(r){
   const btns=D.me.admin
     ?link(wa('',`مهمة جديدة: ${r.engName}\n${info}`),'إرسال بالواتساب')+`<button class="alt" data-e="${r.id}">تعديل</button><button class="alt" data-d="${r.id}">حذف</button>`
     :(r.status==='جديدة'?act('seen','استلمت المهمة'):'')+link('tel:'+tel,'📞 اتصال',true)+link(wa(intl),'واتساب')+(r.status==='مستلمة'?`<button data-done="${r.id}">تم إتمام المهمة</button>`:'');
-  return `<div class="card ${r.status==='جديدة'?'new':''}">${esc((D.me.admin?'المهندس: '+r.engName+'\n':'')+info+extra)}<div class="st ${r.status==='جديدة'?'due':''}">${esc(st)}</div>${pay}<div class="bar">${recv}${shot}${btns}</div></div>`;
+  return `<div class="card ${r.status==='جديدة'?'new':''}">${esc((D.me.admin?'المهندس: '+r.engName+'\n':'')+info+extra)}<div class="st ${r.status==='جديدة'?'due':''}">${esc(st)}</div>${pay}<div class="bar">${recv}${bill}${shot}${btns}</div></div>`;
 }
 /* فحص كل دقيقة، بدون ما يمسح المكتوب بالخانات */
 function poll(){
@@ -305,8 +306,8 @@ function list(){
   document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>payView(b.dataset.pay,day(0).slice(0,7)));
   document.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>doneForm(D.Tasks.find(r=>r.id===b.dataset.done)));
   document.querySelectorAll('[data-img]').forEach(b=>b.onclick=async()=>{
-    const src=await call('receipt',token,b.dataset.img),o=document.createElement('div');o.className='ov';
-    o.innerHTML=`<img src="${src}" alt="صورة الوصف" style="max-width:95vw;max-height:90vh">`;o.onclick=()=>o.remove();app.appendChild(o)});
+    const src=await call('receipt',token,b.dataset.img,b.dataset.kind||''),o=document.createElement('div');o.className='ov';
+    o.innerHTML=`<img src="${src}" alt="صورة الوصل" style="max-width:95vw;max-height:90vh">`;o.onclick=()=>o.remove();app.appendChild(o)});
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{D=await call('taskAct',token,b.dataset.id,b.dataset.a);render()});
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{D=await call('receive',token,tab,b.dataset.r,b.dataset.n);render()});
   document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>form(D[tab].find(r=>r.id===b.dataset.e)));
@@ -326,7 +327,7 @@ const go=t=>{if(t!==tab)HIST.push(tab);tab=t;F.q=''};
 function render(){
   if(!D.me.admin||!F.arc)setMonth(now().slice(0,7));
   const tabs=Object.keys(TITLES).filter(t=>D.me.admin||t!=='Users');
-  app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
+  app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin&&tab!=='Users'?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
   ${D.me.admin?`<details class="card"><summary>📢 الشريط الإعلاني</summary><textarea id="bn" maxlength="300" placeholder="اكتب الإعلان هنا">${esc(BANNER)}</textarea><div class="bar"><button id="bs">نشر</button><button class="alt" id="bx">إيقاف الشريط</button></div></details>`:''}
   ${D.me.admin?'<div class="bar"><button id="fines">⚠️ الغرامات</button></div>':''}
   <div id="alerts"></div>
@@ -396,19 +397,24 @@ function attendView(){
   const dl=D.deadline||'',late=!!dl&&now().slice(11,16)>dl;
   const pad=i=>String(i).padStart(2,'0'),lt=D.lateDeadline||'',closed=!!lt&&now().slice(11,16)>lt;
   const pick=(k,title,val,def)=>{const [h,m]=(val||def).split(':');return `<div class="card">${title}: ${val||'غير محدد'}<div class="bar"><span dir="ltr" style="display:flex;gap:4px;align-items:center"><select id="${k}h">${opts(Array.from({length:12},(_,i)=>String(i+1)),String(h%12||12))}</select>:<select id="${k}m">${opts(Array.from({length:60},(_,i)=>pad(i)),m)}</select></span><select id="${k}p">${opts([['0','ص'],['12','م']],+h<12?'0':'12')}</select></div><div class="bar"><button data-ls="${k}">حفظ الوقت</button><button class="alt" data-lx="${k}">إلغاء التحديد</button></div></div>`};
-  const dlBox=pick('on','⏰ آخر وقت للحضور',dl,'09:00')+pick('late','⌛ آخر وقت للتأخير (بعده غياب)',lt,'11:00');
+  const dlBox=pick('on','⏰ وقت بدء الدوام',dl,'09:00')+pick('late','⌛ آخر وقت للتأخير (بعده غياب)',lt,'11:00');
   const weekly=D.weekend||[5],weekOff=weekly.includes(new Date(today+'T00:00:00Z').getUTCDay());
   const weekBox=`<div class="card">📅 العطلة الأسبوعية الثابتة<div class="bar" style="flex-wrap:wrap">${['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'].map((t,i)=>`<label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-wd="${i}" style="width:auto" ${weekly.includes(i)?'checked':''}>${t}</label>`).join('')}</div><div class="bar"><button id="wsv">حفظ أيام العطلة</button></div></div>`;
+  const mins=t=>{const [h,m]=String(t).split(':');return +h*60+ +m},over=F.lm||0;
+  const lates={};if(admin)all.filter(r=>r.status==='تأخير'&&(!over||(dl&&r.time&&mins(r.time)-mins(dl)>over))).forEach(r=>lates[r.engName]=(lates[r.engName]||0)+1);
+  const lateBox=`<div class="card">📊 إحصائية التأخير<div class="bar"><select id="lf">${opts([['0','كل التأخيرات'],['15','أكثر من ربع ساعة'],['30','أكثر من نصف ساعة'],['60','أكثر من ساعة']],String(over))}</select></div>${Object.entries(lates).map(([k,c])=>`<div>${esc(k)}: ${c}</div>`).join('')||'<div>لا توجد تأخيرات.</div>'}${over&&!dl?'<div>حدد وقت بدء الدوام أولاً.</div>':''}</div>`;
+  const stOpts=['حاضر','تأخير','مجاز','غائب'];
+  const editBox=`<div class="card">✏️ تغيير حالة مهندس<div class="bar" style="flex-wrap:wrap"><select id="se">${opts([['','اختر المهندس'],...engs()],'')}</select><input id="sd" type="date" value="${today}" max="${today}"><select id="ss">${opts(stOpts,'حاضر')}</select><button id="sv">حفظ الحالة</button></div></div>`;
   const holBox=`<div class="card">🏖️ العطل الرسمية<label>من<input id="hf" type="date"></label><label>إلى (إذا أكثر من يوم)<input id="ht" type="date"></label><label>اسم العطلة (اختياري)<input id="hn"></label><div class="bar"><button id="hadd">إضافة عطلة</button></div>${hol.filter(x=>String(x.date).slice(0,7)===month).sort((a,b)=>a.date.localeCompare(b.date)).map(x=>`<div class="bar"><span style="flex:1">${esc(x.date+(x.name?' - '+x.name:''))}</span><button class="alt" data-h="${x.id}">حذف</button></div>`).join('')}</div>`;
   const top=admin
-    ?`<div class="card">📍 موقع المكتب ${f?'(مثبّت)':'(غير مثبّت بعد)'}<label>الإحداثيات (خط العرض، خط الطول)<input id="ll" dir="ltr" placeholder="33.312800, 44.361500" value="${f?esc(f.lat+', '+f.lng):''}"></label><label>النطاق المسموح (متر)<input id="rad" type="number" min="10" value="${f?esc(f.radius):30}"></label><div class="bar"><button class="alt" id="here">استخدم موقعي الحالي</button><button id="sof">حفظ موقع المكتب</button></div>${f?`<a class="btn" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(f.lat+','+f.lng)}">عرض على الخريطة</a>`:''}</div>`+dlBox+weekBox+holBox
+    ?`<div class="card">📍 موقع المكتب ${f?'(مثبّت)':'(غير مثبّت بعد)'}<label>الإحداثيات (خط العرض، خط الطول)<input id="ll" dir="ltr" placeholder="33.312800, 44.361500" value="${f?esc(f.lat+', '+f.lng):''}"></label><label>النطاق المسموح (متر)<input id="rad" type="number" min="10" value="${f?esc(f.radius):30}"></label><div class="bar"><button class="alt" id="here">استخدم موقعي الحالي</button><button id="sof">حفظ موقع المكتب</button></div>${f?`<a class="btn" target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(f.lat+','+f.lng)}">عرض على الخريطة</a>`:''}</div>`+lateBox+editBox+dlBox+weekBox+holBox
     :(mine&&!mine.id&&mine.status==='غائب')||(!mine&&closed&&!off&&!weekOff)?`<div class="card sum">❌ انتهى وقت التسجيل، ويُحسب اليوم غياباً.</div>`
     :mine?`<div class="card sum">${esc(`✅ تم تسجيل ${mine.status==='حاضر'?'الحضور':mine.status}`)}</div>`
     :off||weekOff?`<div class="card sum">${esc('اليوم عطلة'+(off&&off.name?': '+off.name:''))}</div>`
     :`<div class="card">${late?`<p style="white-space:pre-line;font-weight:700;color:#b3261e">⏰ انتهى وقت تسجيل الحضور لأن الوقت متأخر.\nسجّل «تأخير».</p>`:'سجّل حالتك لهذا اليوم'}<div class="bar">${Object.keys(ICON).filter(s=>s!=='تنصيب'&&!(late&&s==='حاضر')).map(s=>`<button data-s="${s}" style="flex:1">${ICON[s]} ${s}</button>`).join('')}</div></div>`;
   const sums=admin?uniq(all.map(r=>r.engId)).map(id=>{const x=all.filter(r=>r.engId===id);return `${x[0].engName}: ${counts(x)}`}).join('\n')
     :`حسابك لشهر ${month}\n`+Object.keys(ICON).map(s=>`${ICON[s]} ${s}: ${all.filter(r=>r.status===s).length}`).join('\n');
-  const item=r=>`<div class="card">${esc(`${admin?'المهندس: '+r.engName+'\n':''}${r.date}${r.time?' - '+r.time:''}\n${ICON[r.status]} ${r.status}${r.distance!==''&&r.distance!==undefined?` (على بعد ${r.distance} متر)`:''}${r.notes?'\nالملاحظة: '+r.notes:''}`)}${admin&&r.id?`<div class="bar"><button class="alt" data-x="${r.id}">حذف</button></div>`:''}</div>`;
+  const item=r=>`<div class="card">${esc(`${admin?'المهندس: '+r.engName+'\n':''}${r.date}${r.time?' - '+r.time:''}\n${ICON[r.status]} ${r.status}${r.distance!==''&&r.distance!==undefined?` (على بعد ${r.distance} متر)`:''}${r.notes?'\nالملاحظة: '+r.notes:''}`)}${admin&&r.engId?`<div class="bar"><select data-st="${r.engId}|${r.date}" aria-label="تغيير الحالة">${opts([['','تغيير الحالة…'],...['حاضر','تأخير','مجاز','غائب'].map(x=>[x,x])],'')}</select></div>`:''}${admin&&r.id?`<div class="bar"><button class="alt" data-x="${r.id}">حذف</button></div>`:''}</div>`;
   $('#add').parentElement.remove();
   const box=$('#list').previousElementSibling;if(box&&box.id!=='alerts')box.remove();
   $('#list').innerHTML=top+(admin?`<div class="bar">${F.arc?`من <input type="date" id="from2" value="${F.from}">إلى <input type="date" id="to2" value="${F.to}">`:''}<select id="ae">${opts([['','كل المهندسين'],...D.Users.filter(u=>u.role!=='admin').map(u=>[u.id,u.name])],F.eng)}</select></div>`:'')+
@@ -425,6 +431,10 @@ function attendView(){
   const setTime=async(k,t)=>{D=await call('setDeadline',token,t,k);render()};
   document.querySelectorAll('[data-ls]').forEach(b=>b.onclick=()=>{const k=b.dataset.ls;setTime(k,pad($('#'+k+'h').value%12+Number($('#'+k+'p').value))+':'+$('#'+k+'m').value)});
   document.querySelectorAll('[data-lx]').forEach(b=>b.onclick=()=>setTime(b.dataset.lx,''));
+  const setSt=async(e,d,v)=>{D=await call('setStatus',token,e,d,v);render()};
+  if($('#lf'))$('#lf').onchange=e=>{F.lm=+e.target.value;render()};
+  if($('#sv'))$('#sv').onclick=()=>$('#se').value&&$('#sd').value?setSt($('#se').value,$('#sd').value,$('#ss').value):toast('⚠️ اختر المهندس والتاريخ','bad');
+  document.querySelectorAll('[data-st]').forEach(x=>x.onchange=()=>{if(x.value){const [e,d]=x.dataset.st.split('|');setSt(e,d,x.value)}});
   if($('#wsv'))$('#wsv').onclick=async()=>{D=await call('setWeekend',token,[...document.querySelectorAll('[data-wd]:checked')].map(e=>Number(e.dataset.wd)));render()};
   if($('#hadd'))$('#hadd').onclick=async()=>{
     if(!$('#hf').value)return toast('⚠️ اختر تاريخ العطلة','bad');
@@ -541,7 +551,7 @@ async function payView(id,month){
   const val=()=>{const o={note:$('#p_note').value};F1.forEach(([k])=>o[k]=$('#p_'+k).value);return o};
   const calc=()=>{const o=val(),ni=o.nInst===''?ins.length:+o.nInst,nm=o.nMaint===''?mai.length:+o.nMaint;
     const total=+o.base+ni*o.inst+nm*o.maint+ +o.raise+ +o.bonus,loan=adv.reduce((s,r)=>s+(+r.amount||0),0);
-    return {o,total,rows:[['الراتب الأساسي',+o.base],[`طلعات التنصيب (${ni} × ${n(+o.inst)})`,ni*o.inst],[`طلعات الصيانة (${nm} × ${n(+o.maint)})`,nm*o.maint],['زيادة',+o.raise],['مكافأة',+o.bonus],['الراتب الكلي',total],['السلف',loan],['الغرامات',fines.reduce((t,r)=>t+(+r.amount||0),0)],['الصافي بعد السلف والغرامات',total-loan-fines.reduce((t,r)=>t+(+r.amount||0),0)]]}};
+    return {o,total,rows:[['الراتب الأساسي',+o.base],[`طلعات التنصيب (${ni} × ${n(+o.inst)})`,ni*o.inst],[`طلعات الصيانة (${nm} × ${n(+o.maint)})`,nm*o.maint],['زيادة',+o.raise],['مكافأة',+o.bonus],['الراتب الكلي',total],['الغرامات',fines.reduce((t,r)=>t+(+r.amount||0),0)],['صافي الراتب',total-fines.reduce((t,r)=>t+(+r.amount||0),0)],['سلف هذا الشهر (لا تُستقطع)',loan],['المتبقي من السلفة (يرحّل)',D.Money.filter(r=>r.engId===id&&String(r.date).slice(0,7)<=month).reduce((t,r)=>t+(r.type==='سلفة'?1:r.type==='صرف'?-1:0)*(+r.amount||0),0)]]}};
   const show=()=>$('#tot').textContent=calc().rows.map(([t,v])=>`${t}: ${n(v)} د.ع`).join('\n');
   F1.forEach(([k])=>$('#p_'+k).oninput=show);show();
   $('#pm').onchange=e=>{if(e.target.value)payView(id,e.target.value)};
@@ -594,7 +604,7 @@ function form(r){
     k==='notes'?`<textarea id="${k}">${esc(v[k])}</textarea>`:
     k==='date'?`<input id="date" type="hidden" value="${esc(v[k])}"><div class="bar"><input type="date" id="d_d"><span dir="ltr" style="display:flex;align-items:center;gap:4px"><select id="d_h" aria-label="الساعة"></select>:<select id="d_m" aria-label="الدقيقة"></select></span><select id="d_p" aria-label="صباحاً أو مساءً"></select></div>`:
     `<input id="${k}" value="${esc(v[k])}" ${k==='pin'?'class="pw" autocomplete="off" ':''}type="${k==='pin'?'text':k==='date'?'datetime-local':k==='amount'?'number':k==='phone'?'tel':'text'}" ${sug[k]?`list="l_${k}" autocomplete="off"`:''}>${sug[k]?`<datalist id="l_${k}">${opts(sug[k])}</datalist>`:''}`}</label>`).join('')+
-    (tab==='Tasks'?'<label>📷 تصوير الوصف<input id="tph" type="file" accept="image/*" capture="environment"></label><img id="tpv" alt="معاينة الوصف" style="max-width:100%" hidden>':'')+'<div id="hist"></div><div class="bar"><button id="ok">حفظ</button><button class="alt" id="no">رجوع</button></div>';
+    (tab==='Tasks'?'<label>📷 تصوير الوصل<input id="tph" type="file" accept="image/*" capture="environment"></label><img id="tpv" alt="معاينة الوصل" style="max-width:100%" hidden>':'')+'<div id="hist"></div><div class="bar"><button id="ok">حفظ</button><button class="alt" id="no">رجوع</button></div>';
   t24();
   if($('#tph'))$('#tph').onchange=async e=>{TP='';$('#tpv').hidden=true;const x=e.target.files[0];if(!x)return;
     try{TP=await shrink(x);$('#tpv').src=TP;$('#tpv').hidden=false}catch(err){toast('❌ تعذر قراءة الصورة، التقطها مرة ثانية','bad')}};
@@ -629,6 +639,7 @@ function form(r){
     const miss=need.filter(k=>!o[k]||(k==='amount'&&!(Number(o[k])>0)));
     if(miss.length){miss.forEach(k=>$('#'+k).classList.add('miss'));return toast('⚠️ أكمل: '+miss.map(k=>L[k]).join('، '),'bad')}
     if(o.type==='سلفة'&&!o.giver)return toast('⚠️ اختر من سلّم المبلغ','bad');
+    if(tab==='Tasks'&&!r&&!D.me.admin&&!TP)return toast('⚠️ صوّر الوصل قبل الحفظ','bad');
     if(TP)o.photo=TP;
     D=await call('save',token,tab,o);render();
     if(!r&&tab==='Money')form(); // لإضافة المفردة التالية مباشرة
