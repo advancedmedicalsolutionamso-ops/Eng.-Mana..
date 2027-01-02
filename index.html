@@ -114,6 +114,7 @@ input.pw{-webkit-text-security:disc}
 .nlist p.new{font-weight:700;border-inline-start:4px solid #c62828;padding-inline-start:6px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:8px 0}
 .tiles button{padding:14px 6px}.tiles b{display:block;font-size:26px}
+#pushbtn{display:block;width:calc(100% - 16px);margin:6px 8px}
 </style>
 </head>
 <body><main id="app"></main>
@@ -785,6 +786,33 @@ call=async function(fn,...a){
   if(fn==='save'&&name)toast('✅ تم حفظ '+name,'good');
   return out;
 };
+/* ===== إشعارات Chrome (Firebase) ===== */
+const FB={apiKey:'AIzaSyCDvHe5njDhIq6kT7cVquTUf5lt7V1EwEc',authDomain:'amso-bf21b.firebaseapp.com',projectId:'amso-bf21b',messagingSenderId:'910222310297',appId:'1:910222310297:web:a3fc04bb5ef2fd17647108'};
+const VAPID='BPjv_yDGDvb9VWLYpgEE0RulcPNiCDY8lXfUwrfFQqNLhc3kURz4aTxtkQyousj2AWaFEEf62e3mn0EwknkVHqE';
+const canPush='Notification' in window&&'serviceWorker' in navigator;
+const loadJs=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error(src))};document.head.appendChild(s)});
+let pushFor='';
+async function enablePush(ask){
+  try{
+    if(ask&&await Notification.requestPermission()!=='granted')return toast('⚠️ لم تسمح بالإشعارات، فعّلها من إعدادات الموقع في Chrome','bad');
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    if(!window.firebase){await loadJs(base+'firebase-app-compat.js');await loadJs(base+'firebase-messaging-compat.js')}
+    if(!firebase.apps.length)firebase.initializeApp(FB);
+    await navigator.serviceWorker.register('firebase-messaging-sw.js');
+    const reg=await navigator.serviceWorker.ready;
+    const device=await firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg});
+    const t=token;
+    google.script.run.withSuccessHandler(()=>{if(ask)toast('✅ تم تفعيل الإشعارات','good')})
+      .withFailureHandler(()=>{pushFor='';if(ask)toast('❌ تعذر حفظ التفعيل، حدّث السيرفر','bad')}).savePush(t,device);
+  }catch(e){pushFor='';if(ask)toast('❌ تعذر تفعيل الإشعارات: '+e.message,'bad')}
+}
+setInterval(()=>{
+  let b=$('#pushbtn');
+  const need=canPush&&token&&Notification.permission==='default';
+  if(need&&!b){b=document.createElement('button');b.id='pushbtn';b.textContent='🔔 تفعيل الإشعارات';b.onclick=()=>enablePush(true);clock.after(b)}
+  if(!need&&b)b.remove();
+  if(canPush&&token&&Notification.permission==='granted'&&pushFor!==token){pushFor=token;enablePush(false)}
+},2000);
 boot();
 </script>
 </body>
