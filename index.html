@@ -107,6 +107,13 @@ h2.hi{margin:0 -12px 10px;padding:20px 12px 22px;text-align:center;font-size:21p
 #banner span{display:inline-block;min-width:100%;text-align:center;animation:run linear infinite}
 @keyframes run{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 input.pw{-webkit-text-security:disc}
+#clock{text-align:center;font-weight:700;padding:4px;background:var(--card);color:var(--ink)}
+#bell{position:fixed;left:8px;top:40px;z-index:20;border-radius:20px;padding:8px 12px}
+#bell.new{background:#c62828;color:#fff}
+.nlist{max-height:85vh;overflow:auto;width:min(94vw,520px);color:var(--ink)}
+.nlist p.new{font-weight:700;border-inline-start:4px solid #c62828;padding-inline-start:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:8px 0}
+.tiles button{padding:14px 6px}.tiles b{display:block;font-size:26px}
 </style>
 </head>
 <body><main id="app"></main>
@@ -328,8 +335,8 @@ function render(){
   if(!D.me.admin||!F.arc)setMonth(now().slice(0,7));
   const tabs=Object.keys(TITLES).filter(t=>D.me.admin||t!=='Users');
   app.innerHTML=`${navBar()}<h2 class="hi">أهلاً ${esc(D.me.name)}</h2>${D.me.admin&&tab!=='Users'?'<div class="bar"><input id="gs" type="search" placeholder="🔍 ابحث باسم مهندس أو زبون" aria-label="بحث باسم مهندس أو زبون"></div><div id="gres"></div>':''}
-  ${D.me.admin?`<details class="card"><summary>📢 الشريط الإعلاني</summary><textarea id="bn" maxlength="300" placeholder="اكتب الإعلان هنا">${esc(BANNER)}</textarea><div class="bar"><button id="bs">نشر</button><button class="alt" id="bx">إيقاف الشريط</button></div></details>`:''}
-  ${D.me.admin?'<div class="bar"><button id="fines">⚠️ الغرامات</button></div>':''}
+  ${D.me.admin&&tab==='Users'?`<details class="card"><summary>📢 الشريط الإعلاني</summary><textarea id="bn" maxlength="300" placeholder="اكتب الإعلان هنا">${esc(BANNER)}</textarea><div class="bar"><button id="bs">نشر</button><button class="alt" id="bx">إيقاف الشريط</button></div></details>`:''}
+  ${D.me.admin&&tab==='Users'?'<div class="bar"><button id="fines">⚠️ الغرامات</button></div>':''}
   <div id="alerts"></div>
   ${pending()?`<div class="card sum due">${esc(pending())}</div>`:''}
   ${D.me.admin&&tab!=='Users'?`<div class="bar"><button class="alt" id="arc">${F.arc?'✖ رجوع للشهر الحالي':'📁 الأرشيف (بحث من - إلى)'}</button></div>`:''}
@@ -677,7 +684,95 @@ function report(){
   w.document.write(h12(`<html dir="rtl"><head><title>تقرير ${TITLES[tab]}</title><style>body{font-family:Tahoma}table{width:100%;border-collapse:collapse;font-size:11px}td,th{border:1px solid #555;padding:4px}p{white-space:pre-line;font-weight:bold}@page{size:A4 landscape}</style></head><body><h2>تقرير ${TITLES[tab]}</h2><div>من ${F.from||'البداية'} إلى ${F.to||'اليوم'}</div>${body}${tab==='Money'||tab==='Maint'?'':`<p>${esc(summary(tab==='Installs'||tab==='Maint'?rows():a))}</p>`}</body></html>`));
   w.document.close();setTimeout(()=>{w.focus();w.print()},500);
 }
-loginView();
+/* ===== حفظ الصفحة بالهاتف لدخول أسرع ===== */
+const KEY='hs_cache';
+const store=()=>{try{if(token&&D&&D.me)localStorage.setItem(KEY,JSON.stringify({token,D:Object.assign({},D,{Users:(D.Users||[]).map(u=>Object.assign({},u,{pin:''}))})}));else localStorage.removeItem(KEY)}catch(e){}};
+function boot(){
+  let c=null;try{c=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  setInterval(store,3000);window.addEventListener('pagehide',store);
+  if(!c||!c.token)return loginView();
+  token=c.token;D=c.D;setMonth(now().slice(0,7));render();
+  google.script.run.withSuccessHandler(d=>{if(token!==c.token)return;D=d;if(!$('#ok'))render()})
+    .withFailureHandler(e=>{if(/الجلسة/.test(e&&e.message||e)){token='';D={};store();loginView()}}).refresh(token);
+}
+/* ===== الساعة والتاريخ ===== */
+const clock=document.createElement('div');clock.id='clock';document.body.prepend(clock);
+const tick=()=>{const t=now();clock.textContent=`${t.slice(8,10)}/${t.slice(5,7)}/${t.slice(0,4)} — ${h12(t.slice(11,16))}`};
+tick();setInterval(tick,15000);
+/* ===== اختيار الشهر بالأرقام ===== */
+function numMonths(){
+  document.querySelectorAll('input[type=month]').forEach(i=>{
+    const s=document.createElement('select'),y=+now().slice(0,4),list=[];
+    for(let a=y+1;a>=2025;a--)for(let m=12;m>=1;m--)list.push([a+'-'+String(m).padStart(2,'0'),`شهر ${m} / ${a}`]);
+    s.id=i.id;s.innerHTML=opts(list,i.value);s.onchange=i.onchange;s.oninput=i.oninput;i.replaceWith(s);
+  });
+}
+new MutationObserver(numMonths).observe(document.body,{childList:true,subtree:true});
+/* ===== جرس الإشعارات (الإدارة) ===== */
+function events(){
+  const e=[],add=(k,r,t,text)=>e.push({k:k+r.id,t:String(t||r.date).replace('T',' '),text:`${r.engName||''}: ${text}`});
+  (D.Tasks||[]).forEach(r=>{
+    if(r.status==='منجزة')add('d',r,r.doneAt,`أكمل مهمة ${r.customer} — المبلغ ${n(r.amount||0)} د.ع${r.receiver?'':' (بانتظار الاستلام)'}`);
+    if(r.createdAt&&r.seenAt===r.createdAt)add('c',r,r.createdAt,`أنشأ مهمة ${r.customer}`);
+  });
+  (D.Installs||[]).forEach(r=>add('i',r,'',`سجل تنصيب ${r.customer}`));
+  (D.Maint||[]).forEach(r=>add('m',r,'',`سجل صيانة ${r.customer}`));
+  (D.Money||[]).filter(r=>r.type==='صرف').forEach(r=>add('y',r,'',`سجل مصروف ${n(r.amount)} د.ع`));
+  (D.Attend||[]).filter(r=>r.id&&r.time).forEach(r=>add('a',r,r.date+' '+r.time,`${r.status}`));
+  return e.sort((a,b)=>b.t.localeCompare(a.t));
+}
+function bell(){
+  let b=$('#bell');
+  if(!token||!D.me||!D.me.admin){if(b)b.remove();return}
+  const key='seen_'+D.me.id,all=events();let seen=null;
+  try{seen=JSON.parse(localStorage.getItem(key))}catch(e){}
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(all.map(x=>x.k)))}catch(e){}};
+  if(!seen){save();seen=all.map(x=>x.k)}
+  const had=new Set(seen),fresh=all.filter(x=>!had.has(x.k));
+  if(!b){b=document.createElement('button');b.id='bell';document.body.appendChild(b)}
+  b.textContent='🔔'+(fresh.length?' '+fresh.length:'');b.className=fresh.length?'new':'';
+  b.onclick=()=>{
+    const o=document.createElement('div');o.className='ov';
+    o.innerHTML=`<div class="card nlist"><button>إغلاق</button>${all.slice(0,50).map(x=>`<p class="${had.has(x.k)?'':'new'}">${esc(x.text)}<br><small>${esc(x.t.slice(0,16))}</small></p>`).join('')||'<p>لا توجد إشعارات.</p>'}</div>`;
+    o.querySelector('button').onclick=()=>o.remove();document.body.appendChild(o);save();bell();
+  };
+}
+setInterval(bell,3000);
+setInterval(()=>{if(token&&D.me&&D.me.admin&&!document.hidden){const t=token;google.script.run.withSuccessHandler(d=>{if(token===t){D=d;bell()}}).withFailureHandler(()=>{}).refresh(t)}},90000);
+/* ===== أيقونات تختصر صفحات الإدارة ===== */
+const OPEN={};
+function fold(){
+  if(!D.me.admin||!['Tasks','Installs','Maint'].includes(tab))return;
+  const cards=[...document.querySelectorAll('#list .card')].filter(c=>!c.matches('.sum,.govs'));
+  const groups=tab==='Tasks'?[['✅ المنجزة',true],['⏳ غير المنجزة',false]]:[[tab==='Installs'?'🛠️ التنصيبات':'🔧 الصيانة',null]];
+  const box=document.createElement('div');box.className='tiles';const holder=cards[0]&&cards[0].parentNode;if(!holder)return;
+  holder.insertBefore(box,cards[0]);
+  groups.forEach(([title,done])=>{
+    const g=cards.filter(c=>done===null||D.Tasks.some(r=>(r.status==='منجزة')===done&&c.innerHTML.includes(r.id)));
+    const k=tab+done,b=document.createElement('button');b.innerHTML=`${title}<b>${g.length}</b>`;
+    const show=()=>g.forEach(c=>c.hidden=!OPEN[k]);
+    b.onclick=()=>{OPEN[k]=!OPEN[k];show()};box.appendChild(b);show();
+  });
+}
+const list0=list;list=function(){list0();fold()};
+/* ===== الحضور: خلاصة لكل مهندس والموقع بالأسفل ===== */
+const attend0=attendView;
+attendView=function(){
+  const out=attend0();if(!D.me.admin)return out;
+  const box=$('#list'),office=[...box.children].find(c=>c.textContent.includes('موقع المكتب'));
+  const cards=[...box.querySelectorAll('[data-st]')].map(x=>[x.dataset.st.split('|')[0],x.dataset.st.split('|')[1],x.closest('.card')]);
+  const sum=document.createElement('div');
+  engs().filter(([id])=>cards.some(c=>c[0]===id)).forEach(([id,name])=>{
+    const mine=cards.filter(c=>c[0]===id),count=s=>(D.Attend||[]).filter(r=>r.engId===id&&s.includes(r.status)&&mine.some(c=>c[1]===r.date)).length;
+    const d=document.createElement('div');d.className='card';
+    d.innerHTML=`<b>${esc(name)}</b><div>ح حاضر: ${count(['حاضر','تنصيب'])} | غ غائب: ${count(['غائب'])} | م مجاز: ${count(['مجاز'])} | تأ تأخير: ${count(['تأخير'])}</div><button>👁 مشاهدة التفاصيل</button><div hidden></div>`;
+    const more=d.lastChild;mine.forEach(c=>more.appendChild(c[2]));
+    d.querySelector('button').onclick=()=>more.hidden=!more.hidden;sum.appendChild(d);
+  });
+  box.prepend(sum);if(office)box.appendChild(office);
+  return out;
+};
+boot();
 </script>
 </body>
 </html>
