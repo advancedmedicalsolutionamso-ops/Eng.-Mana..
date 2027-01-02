@@ -206,8 +206,13 @@ const moneyTable=()=>`<table><tr><th>المهندس</th><th>الرصيد الس�
 const moneyCards=()=>money().map(m=>`<div class="card sum mny" style="white-space:normal"><b>${esc(m.name)}</b>${[['الرصيد السابق',m.carry],['المسلَّم',m.inn],['المصروف',m.out],['المتبقي',m.left]].map(([t,v])=>`<p><span>${t}</span><b>${n(v)} د.ع</b></p>`).join('')}</div>`).join('');
 const owed=r=>(r.paid==='نعم'||r.status==='منجزة')&&Number(r.amount)>0&&!r.receiver;
 function pending(){
-  const a=[...D.Installs,...D.Maint,...(D.Tasks||[])].filter(owed);
-  return uniq(a.map(r=>r.engName)).map(e=>{const x=a.filter(r=>r.engName===e);return D.me.admin?`⚠ ${e}: لم يُسلَّم ${n(total(x))} د.ع (${x.length})`:`⚠ لديك ${x.length} سجلات لم يتم سدادها`}).join('\n');
+  const parts=[['مهمة',D.Tasks||[]],['تنصيب',D.Installs||[]],['صيانة',D.Maint||[]]],out=[];
+  parts.forEach(([name,rows])=>{
+    const a=rows.filter(owed);
+    uniq(a.map(r=>r.engName)).forEach(e=>{const x=a.filter(r=>r.engName===e);
+      out.push(D.me.admin?`⚠ ${name} — ${e}: لم يُسلَّم ${n(total(x))} د.ع (العدد ${x.length})`:`⚠ ${name}: لديك ${x.length} لم يتم تسديد مبلغها`)});
+  });
+  return out.join('\n');
 }
 /* ===== المهام ===== */
 const day=off=>{const d=new Date(Date.now()+off*864e5);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -216,7 +221,7 @@ function alerts(){
   const t=D.Tasks||[];
   if(D.me.admin){const w=t.filter(r=>r.status==='جديدة').length;return w?`<div class="card sum due">⏳ مهام لم يستلمها المهندس بعد: ${w}</div>`:''}
   return t.filter(r=>r.status==='جديدة'||(r.status!=='منجزة'&&String(r.date).slice(0,10)<=day(1))).sort((a,b)=>String(a.date).localeCompare(b.date))
-    .map(r=>`<div class="card sum due" data-go>${esc(`🔔 ${r.status==='جديدة'?'مهمة جديدة':'تذكير'}: تنصيب ${when(r)}\n${r.customer} - ${r.gov} ${r.area}\nاضغط للتفاصيل`)}</div>`).join('');
+    .map(r=>`<div class="card sum due" data-go>${esc(`🔔 ${r.status==='جديدة'?'مهمة جديدة':'تذكير بمهمة'}: ${when(r)}\n${r.customer} - ${r.gov} ${r.area}\nاضغط للتفاصيل`)}</div>`).join('');
 }
 function drawAlerts(){
   const b=$('#alerts');if(!b)return;
@@ -228,7 +233,7 @@ function drawAlerts(){
 const wa=(num,msg)=>`https://wa.me/${num}${msg?'?text='+encodeURIComponent(msg):''}`;
 function taskCard(r){
   const tel=String(r.phone).replace(/[^\d+]/g,''),intl=tel.replace(/^\+|^00/,'').replace(/^0/,'964');
-  const info=[`موعد التنصيب: ${when(r)}`,`المحافظة: ${r.gov||'-'}`,`المنطقة: ${r.area}`,r.address&&`العنوان: ${r.address}`,`الطبيب / الزبون: ${r.customer}`,`الهاتف: ${r.phone}`,`التفاصيل: ${r.details}`,r.notes&&`الملاحظات: ${r.notes}`].filter(Boolean).join('\n');
+  const info=[`موعد المهمة: ${when(r)}`,`المحافظة: ${r.gov||'-'}`,`المنطقة: ${r.area}`,r.address&&`العنوان: ${r.address}`,`الطبيب / الزبون: ${r.customer}`,`الهاتف: ${r.phone}`,`التفاصيل: ${r.details}`,r.notes&&`الملاحظات: ${r.notes}`].filter(Boolean).join('\n');
   const done=r.status==='منجزة',sum=Number(r.amount)||0;
   const pay=done&&sum?`<div class="st ${r.receiver?'':'due'}">${esc(r.receiver?`✔ تم السداد، المستلم: ${r.receiver} (${r.receivedAt})`:'⚠ لم يتم السداد')}</div>`:'';
   const extra=done?`\nالمبلغ المستلم: ${n(sum)} د.ع${r.doneNotes?'\nملاحظات الإنجاز: '+r.doneNotes:''}`:'';
@@ -606,7 +611,7 @@ function form(r){
   const all=[...D.Installs,...D.Maint];
   const sug={customer:uniq(all.map(x=>x.customer)),area:uniq(all.map(x=>x.area)),details:uniq(D[tab].map(x=>x.details)),parts:uniq(D.Maint.map(x=>x.parts)),item:uniq(['تكسي','بانزين','مفردات',...D.Money.map(x=>x.item)])};
   const sel={gov:[['','بدون'],...GOVS],place:[['','اختر'],'داخل الشركة','خارج الشركة'],paid:['لا','نعم'],warranty:['داخل الضمان','خارج الضمان','أخرى'],type:['صرف','سلفة'],engId:!D.me.admin?[]:tab==='Tasks'?[['','اختر المهندس'],...D.Users.filter(u=>u.role!=='admin').map(u=>[u.id,u.name])]:engs(),giver:[['','اختر'],'مصطفى','سفيان']};
-  app.innerHTML=navBar()+`<h2>${r?'تعديل':'إضافة'}: ${TITLES[tab]}</h2>`+FIELDS[tab].filter(k=>D.me.admin||(k!=='engId'&&k!=='type'&&k!=='giver')).map(k=>`<label id="w_${k}" ${!D.me.admin&&tab!=='Tasks'&&k==='date'?'hidden':''}>${tab==='Tasks'&&k==='date'?'موعد التنصيب':tab==='Tasks'&&k==='customer'?'اسم الطبيب / الزبون':L[k]}${
+  app.innerHTML=navBar()+`<h2>${r?'تعديل':'إضافة'}: ${TITLES[tab]}</h2>`+FIELDS[tab].filter(k=>D.me.admin||(k!=='engId'&&k!=='type'&&k!=='giver')).map(k=>`<label id="w_${k}" ${!D.me.admin&&tab!=='Tasks'&&k==='date'?'hidden':''}>${tab==='Tasks'&&k==='date'?'موعد المهمة':tab==='Tasks'&&k==='customer'?'اسم الطبيب / الزبون':L[k]}${
     sel[k]?`<select id="${k}">${opts(sel[k],v[k])}</select>`:
     k==='notes'?`<textarea id="${k}">${esc(v[k])}</textarea>`:
     k==='date'?`<input id="date" type="hidden" value="${esc(v[k])}"><div class="bar"><input type="date" id="d_d"><span dir="ltr" style="display:flex;align-items:center;gap:4px"><select id="d_h" aria-label="الساعة"></select>:<select id="d_m" aria-label="الدقيقة"></select></span><select id="d_p" aria-label="صباحاً أو مساءً"></select></div>`:
@@ -770,6 +775,14 @@ attendView=function(){
     d.querySelector('button').onclick=()=>more.hidden=!more.hidden;sum.appendChild(d);
   });
   box.prepend(sum);if(office)box.appendChild(office);
+  return out;
+};
+/* رسالة الحفظ باسم القسم */
+const call0=call;
+call=async function(fn,...a){
+  const name={Tasks:'المهمة',Installs:'التنصيب',Maint:'الصيانة'}[a[1]];
+  const out=await call0(fn,...a);
+  if(fn==='save'&&name)toast('✅ تم حفظ '+name,'good');
   return out;
 };
 boot();
