@@ -24,7 +24,7 @@ function receive(token, n, id, name) {
     const u = auth_(token);
     const o = (n === 'Installs' || n === 'Maint' || n === 'Tasks') && read_(n).find(r => r.id === id);
     if (u.role !== 'admin' || !o || (name && GIVERS.indexOf(name) < 0)) throw new Error('غير مسموح');
-    if (n === 'Tasks' && (o.status !== 'منجزة' || !Number(o.amount))) throw new Error('المهمة غير مكتملة أو بلا مبلغ');
+    if (n === 'Tasks' && o.status !== 'منجزة') throw new Error('المهمة غير مكتملة');
     o.receiver = name;
     o.receivedAt = name ? Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') : '';
     write_(n, o);
@@ -148,7 +148,7 @@ function auth_(token) {
 
 /* المهندس يرى الشهر الحالي فقط، والمهمة غير المنجزة تبقى ظاهرة */
 function thisMonth_(n, r) {
-  if (n === 'Tasks' && r.status !== 'منجزة') return true;
+  if (n === 'Tasks' && (r.status !== 'منجزة' || !r.receiver)) return true;
   return String(n === 'Tasks' ? r.doneAt || r.date : r.date).slice(0, 7) === stamp_().slice(0, 7);
 }
 
