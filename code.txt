@@ -9,6 +9,7 @@ const COLS = {
   Settings: ['id','lat','lng','radius','deleted'],
   Holidays: ['id','date','name','deleted'],
   Banner: ['id','text','deleted'],
+  Push: ['id','userId','device','session','deleted'],
   Fines: ['id','engId','date','amount','reason','deleted'],
   Deadline: ['id','time','deleted'],
   Payroll: ['id','engId','month','base','inst','maint','nInst','nMaint','raise','bonus','note','deleted']
@@ -35,7 +36,11 @@ function receive(token, n, id, name) {
 /* أسماء المهندسين لاقتراحها في شاشة الدخول (بدون أرقام سرية) */
 function names() { return read_('Users').filter(u => u.role !== 'admin').map(u => String(u.name)); }
 function refresh(token) { return data_(auth_(token)); }
-function logout(token) { CacheService.getScriptCache().remove(token); return true; }
+function logout(token) {
+  read_('Push').filter(r => r.session === token).forEach(r => { r.deleted = 'نعم'; write_('Push', r); });
+  CacheService.getScriptCache().remove(token);
+  return true;
+}
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index').setTitle('التنصيبات والصيانة')
@@ -171,7 +176,7 @@ function data_(u) {
   };
 }
 
-const OWN_ = ['Payroll', 'Banner', 'Deadline', 'Fines'];
+const OWN_ = ['Payroll', 'Banner', 'Deadline', 'Fines', 'Push'];
 
 function save(token, n, rec) {
   const lock = LockService.getScriptLock();
@@ -232,6 +237,8 @@ function save(token, n, rec) {
       }
     }
     write_(n, o);
+    if (n === 'Tasks' && admin && o.status === 'جديدة') push_([o.engId], '🔔 مهمة جديدة', o.customer + ' — ' + (o.gov || '') + ' ' + (o.area || ''));
+    if (n === 'Tasks' && !admin && !old) push_(admins_(), '📝 مهمة أنشأها مهندس', o.engName + ': ' + o.customer);
     return data_(auth_(token));
   } finally { lock.releaseLock(); }
 }
@@ -360,8 +367,65 @@ function setStatus(token, engId, date, status) {
   } finally { lock.releaseLock(); }
 }
 
+/* ===== الإشعارات ===== */
+function savePush(token, device) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const u = auth_(token);
+    device = String(device || '');
+    if (device.length < 20 || device.length > 500) throw new Error('جهاز غير صالح');
+    const o = read_('Push').find(r => r.device === device) || {id: Utilities.getUuid(), device: device};
+    o.userId = u.id;
+    o.session = token;
+    write_('Push', o);
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
+function admins_() { return read_('Users').filter(u => u.role === 'admin').map(u => u.id); }
+
+/* رمز الدخول إلى Firebase من مفتاح الخدمة المحفوظ في Script Properties باسم FCM_KEY */
+function fcmAccess_() {
+  const cache = CacheService.getScriptCache(), saved = cache.get('fcm');
+  if (saved) return saved;
+  const key = JSON.parse(PropertiesService.getScriptProperties().getProperty('FCM_KEY'));
+  const enc = x => Utilities.base64EncodeWebSafe(x).replace(/=+$/, '');
+  const now = Math.floor(Date.now() / 1000);
+  const head = enc(JSON.stringify({alg: 'RS256', typ: 'JWT'})) + '.' + enc(JSON.stringify({
+    iss: key.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600}));
+  const jwt = head + '.' + enc(Utilities.computeRsaSha256Signature(head, key.private_key));
+  const res = JSON.parse(UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {method: 'post',
+    payload: {grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt}}).getContentText());
+  cache.put('fcm', res.access_token, 3000);
+  return res.access_token;
+}
+
+/* فشل الإشعار لا يوقف العملية الأصلية */
+function push_(userIds, title, body) {
+  try {
+    const list = read_('Push').filter(r => userIds.indexOf(r.userId) >= 0);
+    if (!list.length) return 'لا يوجد جهاز مفعّل';
+    const auth = {Authorization: 'Bearer ' + fcmAccess_()};
+    return list.map(r => {
+      const res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/amso-bf21b/messages:send', {
+        method: 'post', contentType: 'application/json', headers: auth, muteHttpExceptions: true,
+        payload: JSON.stringify({message: {token: r.device, data: {title: title, body: body}, webpush: {headers: {Urgency: 'high'}}}})});
+      if (res.getResponseCode() === 404) { r.deleted = 'نعم'; write_('Push', r); }
+      return res.getResponseCode();
+    }).join(', ');
+  } catch (err) { console.error(err); return String(err); }
+}
+
+/* شغّلها مرة من المحرر: تطلب الصلاحية وترسل إشعاراً تجريبياً للمدير */
+function testPush() {
+  fcmAccess_();
+  console.log(push_(admins_(), 'تجربة', 'الإشعارات تعمل ✅'));
+}
+
 function doPost(e) {
-  const API = {setStatus, addFine, removeFine, setWeekend, setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
+  const API = {savePush, setStatus, addFine, removeFine, setWeekend, setDeadline, banner, setBanner, payroll, addHoliday, removeHoliday, attend, setOffice, complete, receipt, names, refresh, logout, tasks, taskAct, receive, login, save, remove};
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
@@ -399,6 +463,7 @@ function complete(token, id, amount, notes) {
     o.amount = sum;
     o.doneNotes = String(notes || '').trim();
     write_('Tasks', o);
+    push_(admins_(), '✅ مهمة منجزة', o.engName + ': ' + o.customer + ' — المبلغ ' + (o.amount || 0) + ' د.ع');
     return data_(u);
   } finally { lock.releaseLock(); }
 }
