@@ -204,7 +204,7 @@ function money(){
 }
 const moneyTable=()=>`<table><tr><th>المهندس</th><th>الرصيد السابق</th><th>المسلَّم الكلي</th><th>المصروف الكلي</th><th>المتبقي</th></tr>${money().map(m=>`<tr><td>${esc(m.name)}</td><td>${n(m.carry)}</td><td>${n(m.inn)}</td><td>${n(m.out)}</td><td>${n(m.left)}</td></tr>`).join('')}</table>`;
 const moneyCards=()=>money().map(m=>`<div class="card sum mny" style="white-space:normal"><b>${esc(m.name)}</b>${[['الرصيد السابق',m.carry],['المسلَّم',m.inn],['المصروف',m.out],['المتبقي',m.left]].map(([t,v])=>`<p><span>${t}</span><b>${n(v)} د.ع</b></p>`).join('')}</div>`).join('');
-const owed=r=>(r.paid==='نعم'||r.status==='منجزة')&&Number(r.amount)>0&&!r.receiver;
+const owed=r=>(r.status==='منجزة'||r.paid==='نعم'&&Number(r.amount)>0)&&!r.receiver;
 function pending(){
   const parts=[['مهمة',D.Tasks||[]],['تنصيب',D.Installs||[]],['صيانة',D.Maint||[]]],out=[];
   parts.forEach(([name,rows])=>{
@@ -240,7 +240,7 @@ function taskCard(r){
   const shot=r.photo?`<button class="alt" data-img="${r.id}">🖼️ صورة الوصل</button>`:'';
   const rb=(k,t)=>`<button data-r="${r.id}" data-n="${k}">${t}</button>`;
   const bill=r.receiptImg?`<button data-img="${r.id}" data-kind="receipt">🧾 صورة الوصل</button>`:'';
-  const recv=D.me.admin&&done&&sum?(r.receiver?rb('','إلغاء الاستلام'):rb('مصطفى','استلمه مصطفى')+rb('سفيان','استلمه سفيان')):'';
+  const recv=D.me.admin&&done?(r.receiver?rb('','إلغاء الاستلام'):rb('مصطفى','استلمه مصطفى')+rb('سفيان','استلمه سفيان')):'';
   const st=done?`✔ تم إكمال المهمة (${r.doneAt})`:r.status==='مستلمة'?`👁 استلمها المهندس (${r.seenAt})`:'🔔 جديدة، لم تُستلم';
   const act=(a,t)=>`<button data-a="${a}" data-id="${r.id}">${t}</button>`;
   const link=(h,t,top)=>`<a class="btn" href="${esc(h)}" target="${top?'_top':'_blank'}">${t}</a>`;
@@ -268,7 +268,7 @@ setInterval(poll,60000);
 document.addEventListener('visibilitychange',poll);
 function rows(t=tab){
   return D[t].filter(r=>{const d=String(r.date).slice(0,10);
-    return (t==='Tasks'&&(!D.me.admin||(F.arc?(!F.tf||d>=F.tf)&&(!F.tt||d<=F.tt):r.status!=='منجزة'||String(r.doneAt||d).slice(0,7)===now().slice(0,7)))||t!=='Tasks'&&(!F.from||d>=F.from)&&(!F.to||d<=F.to))&&(!F.eng||r.engId===F.eng)&&(!F.q||Object.values(r).join(' ').includes(F.q))}).sort((a,b)=>String(b.date).localeCompare(a.date));
+    return (t==='Tasks'&&(!D.me.admin||(F.arc?(!F.tf||d>=F.tf)&&(!F.tt||d<=F.tt):r.status!=='منجزة'||!r.receiver||String(r.doneAt||d).slice(0,7)===now().slice(0,7)))||t!=='Tasks'&&(!F.from||d>=F.from)&&(!F.to||d<=F.to))&&(!F.eng||r.engId===F.eng)&&(!F.q||Object.values(r).join(' ').includes(F.q))}).sort((a,b)=>String(b.date).localeCompare(a.date));
 }
 const total=a=>a.reduce((s,r)=>s+Number(r.amount||0),0);
 function summary(a){
@@ -307,7 +307,7 @@ function list(){
   const task=tab==='Tasks',a=tab==='Users'?D.Users:rows();
   if(task)a.sort((x,y)=>(x.status==='منجزة')-(y.status==='منجزة')||String(x.date).localeCompare(y.date));
   $('#list').innerHTML='<div class="split'+(tab==='Money'?' money':'')+'">'+side(counts2(a))+'<div>'+(LOG(tab)||tab==='Tasks'?govCard(a):'')+(tab==='Users'||tab==='Maint'||!D.me.admin&&tab==='Installs'||task&&!D.me.admin?'':tab==='Money'&&D.me.admin?moneyCards():`<div class="card sum">${esc(summary(a))}</div>`)+
-    (!D.me.admin&&LOG(tab)?'':a.filter(r=>!r.hidden&&(D.me.admin||tab!=='Tasks'||r.status!=='منجزة')).map(r=>{if(task)return taskCard(r);const can=D.me.admin||(r.type!=='سلفة'&&!r.receiver);
+    (!D.me.admin&&LOG(tab)?'':a.filter(r=>!r.hidden&&(D.me.admin||tab!=='Tasks'||r.status!=='منجزة'||!r.receiver)).map(r=>{if(task)return taskCard(r);const can=D.me.admin||(r.type!=='سلفة'&&!r.receiver);
       const cash=(tab==='Installs'||tab==='Maint')&&r.paid==='نعم'&&Number(r.amount)>0;
       const rb=(k,t)=>`<button data-r="${r.id}" data-n="${k}">${t}</button>`;
       const st=!cash?'':`<div class="st ${r.receiver?'':'due'}">${r.receiver?esc(`✔ تم استلام المبلغ، المستلم: ${r.receiver} (${r.receivedAt})`):'⚠ لم يُسلَّم المبلغ'}</div>`+
